@@ -110,12 +110,15 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        if (action !in ALLOWED_ACTIONS) return
+
         val result = goAsync()
         val app = context.app
         app.scope.launch {
             try {
                 val id = intent.getLongExtra("id", 0)
-                when (intent.action) {
+                when (action) {
                     DONE -> app.repo.complete(id, intent.getLongExtra("due", 0).takeIf { it != 0L })
                     SNOOZE -> app.repo.snooze(id, intent.getIntExtra("minutes", 10))
                     // Alarm, Neustart, Zeit- oder Zonenwechsel, App-Update
@@ -131,5 +134,17 @@ class ReminderReceiver : BroadcastReceiver() {
         const val SWEEP = "io.github.mirkanyorulmaz.todo.SWEEP"
         const val DONE = "io.github.mirkanyorulmaz.todo.DONE"
         const val SNOOZE = "io.github.mirkanyorulmaz.todo.SNOOZE"
+
+        private val ALLOWED_ACTIONS = setOf(
+            SWEEP,
+            DONE,
+            SNOOZE,
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_TIMEZONE_CHANGED,
+            Intent.ACTION_LOCALE_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
+        )
     }
 }
