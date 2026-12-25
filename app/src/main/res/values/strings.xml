@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Todo</string>
+    <string name="widget_line">Eine Zeile</string>
+    <string name="widget_line_description">Todo schnell eintragen, über die volle Breite</string>
+    <string name="widget_list">Mehrere Zeilen</string>
+    <string name="widget_list_description">Eintragen, Vorlagen und offene Todos zum Abhaken</string>
+    <string name="new_todo">Neues Todo</string>
+    <string name="quick_hour">1 Std.</string>
+    <string name="quick_hour_description">Neues Todo in einer Stunde</string>
+    <string name="speak">Todo einsprechen</string>
+    <string name="use_template">Vorlage verwenden</string>
+    <string name="nothing_open">Nichts offen</string>
+    <string name="complete">Erledigen</string>
+</resources>

@@ -1,0 +1,30 @@
+# Todo
+
+Android-App zum schnellen Eintragen von Todos, in der App oder direkt über ein Homescreen-Widget.
+
+- **Schnelleingabe:** Text eintippen, Zeit antippen (15 Min., 1 Std., heute Abend, morgen, nächster Montag), fertig.
+- **Einsprechen:** Mikrofon in der App oder im Widget antippen; der gesprochene Text wird zum Todo (über die Spracherkennung des Handys).
+- **Eigener Timer:** Datum, Uhrzeit, Wiederholung (stündlich bis jährlich, jeder n-te Tag/Woche/Monat, Wochentage), Ende und Vorlauf der Erinnerung.
+- **Vorlagen:** für schnelle Notizen und für wiederkehrende Todos. Je Vorlage einstellbar, ob ein Tipp sofort anlegt oder erst die Eingabe öffnet.
+- **Widgets:** „Eine Zeile“ (4×1) und „Mehrere Zeilen“ (ab 4×2, in der Höhe veränderbar), beide über die volle Breite.
+- **Erinnerungen:** mit „Erledigt“, „+10 Min.“ und „+1 Std.“ direkt in der Benachrichtigung.
+
+Alle Daten bleiben auf dem Gerät. Benötigt Android 9 oder neuer.
+
+## Installieren
+
+Unter [Releases](../../releases/latest) die Datei `todo-app.apk` auf dem Handy öffnen. Updates werden einfach darüber installiert, die Daten bleiben erhalten.
+
+## Entwickeln
+
+```
+./gradlew testDebugUnitTest lintDebug assembleRelease
+```
+
+Jeder Push auf `main` baut die App und veröffentlicht ein Release. Der Workflow „Gerätetest“ prüft App, Widgets und Benachrichtigung auf einem Emulator und wird von Hand gestartet.
+
+## Signatur
+
+Der Schlüssel liegt nur als GitHub-Secret `SIGNING_KEY` vor (`Passwort:Base64 des PKCS12-Schlüssels`) und darf nie eingecheckt werden. Ohne das Secret entsteht auf `main` kein Release.
+
+`app/signing-lineage` ist öffentlich und enthält nur Zertifikate: Es weist den neuen Schlüssel als Nachfolger des alten aus, damit sich Updates über ältere Versionen installieren lassen.

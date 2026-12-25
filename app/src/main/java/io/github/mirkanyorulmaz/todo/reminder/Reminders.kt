@@ -1,0 +1,135 @@
+package io.github.mirkanyorulmaz.todo.reminder
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.net.toUri
+import io.github.mirkanyorulmaz.todo.R
+import io.github.mirkanyorulmaz.todo.app
+import io.github.mirkanyorulmaz.todo.data.Labels
+import io.github.mirkanyorulmaz.todo.data.Schedule
+import io.github.mirkanyorulmaz.todo.data.Todo
+import io.github.mirkanyorulmaz.todo.ui.MainActivity
+import java.time.ZoneId
+import kotlinx.coroutines.launch
+
+/**
+ * Es gibt immer nur einen Systemalarm: den für die nächste Erinnerung. Löst er aus,
+ * meldet [sweep] alles, was seit dem letzten Durchlauf fällig wurde. So geht auch
+ * nichts verloren, wenn das Handy zwischendurch aus war.
+ */
+object Reminders {
+    private const val CHANNEL = "reminders"
+    private const val LAST_SWEEP = "last_sweep"
+
+    fun createChannel(context: Context) {
+        val channel = NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH)
+        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+    }
+
+    fun sweep(context: Context, open: List<Todo>) {
+        val zone = ZoneId.systemDefault()
+        val now = System.currentTimeMillis()
+        val prefs = context.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+        // minOf: falls die Uhr zurückgestellt wurde.
+        val last = minOf(prefs.getLong(LAST_SWEEP, now), now)
+
+        open.filter { Schedule.reminderDue(it, last, now, zone) }.forEach { notify(context, it, now, zone) }
+        prefs.edit(commit = true) { putLong(LAST_SWEEP, now) }
+
+        val alarms = context.getSystemService(AlarmManager::class.java)
+        val pending = PendingIntent.getBroadcast(
+            context, 0, Intent(context, ReminderReceiver::class.java).setAction(ReminderReceiver.SWEEP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val next = open.mapNotNull { Schedule.nextReminder(it, now, zone) }.minOrNull()
+        when {
+            next == null -> alarms.cancel(pending)
+            Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms() ->
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+            else -> alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pending)
+        }
+    }
+
+    fun cancel(context: Context, id: Long) = NotificationManagerCompat.from(context).cancel(id.toInt())
+
+    private fun notify(context: Context, todo: Todo, now: Long, zone: ZoneId) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val open = PendingIntent.getActivity(
+            context, todo.id.toInt(), Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val text = listOfNotNull(
+            todo.dueAt?.let { Labels.due(it, now, zone) },
+            todo.note.takeIf { it.isNotBlank() },
+        ).joinToString(" · ")
+        val notification = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(R.drawable.ic_check)
+            .setContentTitle(todo.title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(open)
+            .addAction(0, "Erledigt", action(context, ReminderReceiver.DONE, todo, 0))
+            .addAction(0, "+10 Min.", action(context, ReminderReceiver.SNOOZE, todo, 10))
+            .addAction(0, "+1 Std.", action(context, ReminderReceiver.SNOOZE, todo, 60))
+            .build()
+        NotificationManagerCompat.from(context).notify(todo.id.toInt(), notification)
+    }
+
+    private fun action(context: Context, action: String, todo: Todo, minutes: Int): PendingIntent {
+        val intent = Intent(context, ReminderReceiver::class.java)
+            .setAction(action)
+            .setData("todo://${todo.id}/$minutes".toUri())
+            .putExtra("id", todo.id)
+            .putExtra("due", todo.dueAt ?: 0L)
+            .putExtra("minutes", minutes)
+        return PendingIntent.getBroadcast(
+            context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+}
+
+class ReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val result = goAsync()
+        val app = context.app
+        app.scope.launch {
+            try {
+                val id = intent.getLongExtra("id", 0)
+                when (intent.action) {
+                    DONE -> app.repo.complete(id, intent.getLongExtra("due", 0).takeIf { it != 0L })
+                    SNOOZE -> app.repo.snooze(id, intent.getIntExtra("minutes", 10))
+                    // Alarm, Neustart, Zeit- oder Zonenwechsel, App-Update
+                    else -> app.repo.sync()
+                }
+            } finally {
+                result.finish()
+            }
+        }
+    }
+
+    companion object {
+        const val SWEEP = "io.github.mirkanyorulmaz.todo.SWEEP"
+        const val DONE = "io.github.mirkanyorulmaz.todo.DONE"
+        const val SNOOZE = "io.github.mirkanyorulmaz.todo.SNOOZE"
+    }
+}

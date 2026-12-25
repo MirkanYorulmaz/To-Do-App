@@ -1,0 +1,47 @@
+name: Build
+
+on:
+  push:
+    branches-ignore: [screenshots]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Tests, Lint und APK
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --stacktrace
+      - name: APK signieren
+        id: sign
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then
+            bash .github/sign.sh app/build/outputs/apk/release/app-release-unsigned.apk todo-app.apk app/signing-lineage
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+            echo "::error::Das Secret SIGNING_KEY fehlt, ohne Signatur gibt es kein Release."
+            exit 1
+          else
+            echo "::warning::Das Secret SIGNING_KEY fehlt, die APK wurde nicht signiert."
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.sign.outputs.signed == 'true'
+        with:
+          name: todo-app
+          path: todo-app.apk
+      - name: Release veröffentlichen
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.1.${{ github.run_number }}" todo-app.apk --target "$GITHUB_SHA" --title "Todo 1.1.${{ github.run_number }}" --notes "todo-app.apk auf dem Handy öffnen und installieren."
