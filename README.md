@@ -9,7 +9,14 @@ Android-App zum schnellen Eintragen von Todos, in der App oder direkt über ein 
 - **Widgets:** „Eine Zeile“ (4×1) und „Mehrere Zeilen“ (ab 4×2, in der Höhe veränderbar), beide über die volle Breite.
 - **Erinnerungen:** mit „Erledigt“, „+10 Min.“ und „+1 Std.“ direkt in der Benachrichtigung.
 
-Alle Daten bleiben auf dem Gerät. Benötigt Android 9 oder neuer.
+Benötigt Android 9 oder neuer.
+
+## Daten
+
+Die App hat keine Internet-Berechtigung und speichert Todos und Vorlagen nur lokal auf dem Gerät. Zwei Funktionen von Android können Daten trotzdem weitergeben:
+
+- **Sicherung:** Ist die Android-Sicherung eingeschaltet, kann Android die App-Daten im eigenen Google-Konto sichern.
+- **Einsprechen:** Die Aufnahme verarbeitet die Spracherkennung des Handys, je nach Anbieter und Einstellung auch online. Die App selbst erhält nur den Text.
 
 ## Installieren
 
