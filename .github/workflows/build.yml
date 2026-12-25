@@ -5,43 +5,79 @@ on:
     branches-ignore: [screenshots]
   workflow_dispatch:
 
-permissions:
-  contents: write
+# Jeder Job bekommt nur die Rechte, die er braucht.
+permissions: {}
 
+# Actions sind auf Commits festgelegt, weil sich Versionsnamen nachträglich verschieben lassen.
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
         with:
           distribution: temurin
           java-version: 21
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
       - name: Tests, Lint und APK
         run: ./gradlew testDebugUnitTest lintDebug assembleRelease --stacktrace
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: unsigniert
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  # Einziger Job mit Zugriff auf den Schlüssel; Gradle und fremde Actions laufen hier nicht.
+  # Andere Branches werden nur signiert, wenn der Workflow von Hand gestartet wird.
+  sign:
+    needs: build
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: unsigniert
+          path: unsigniert
       - name: APK signieren
-        id: sign
         env:
           SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
         run: |
-          if [ -n "$SIGNING_KEY" ]; then
-            bash .github/sign.sh app/build/outputs/apk/release/app-release-unsigned.apk todo-app.apk app/signing-lineage
-            echo "signed=true" >> "$GITHUB_OUTPUT"
-          elif [ "$GITHUB_REF" = refs/heads/main ]; then
+          if [ -z "$SIGNING_KEY" ]; then
             echo "::error::Das Secret SIGNING_KEY fehlt, ohne Signatur gibt es kein Release."
             exit 1
-          else
-            echo "::warning::Das Secret SIGNING_KEY fehlt, die APK wurde nicht signiert."
           fi
-      - uses: actions/upload-artifact@v4
-        if: steps.sign.outputs.signed == 'true'
+          bash .github/sign.sh unsigniert/app-release-unsigned.apk todo-app.apk app/signing-lineage
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: todo-app
           path: todo-app.apk
+          if-no-files-found: error
+
+  release:
+    needs: sign
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: todo-app
       - name: Release veröffentlichen
-        if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: gh release create "v1.1.${{ github.run_number }}" todo-app.apk --target "$GITHUB_SHA" --title "Todo 1.1.${{ github.run_number }}" --notes "todo-app.apk auf dem Handy öffnen und installieren."
