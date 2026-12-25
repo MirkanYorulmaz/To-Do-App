@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -53,6 +54,24 @@ class AppTest {
         return found
     }
 
+    /**
+     * Tippt erst, wenn das Element stillsteht: Die Tastatur schiebt die Eingabe hoch, und Widgets
+     * zeichnen sich neu, während der Test sie schon gefunden hat.
+     */
+    private fun tap(selector: BySelector) {
+        repeat(20) {
+            try {
+                val before = find(selector).visibleBounds
+                Thread.sleep(300)
+                val target = find(selector)
+                if (target.visibleBounds == before) return target.click()
+            } catch (_: StaleObjectException) {
+                // Neu gezeichnet, also noch einmal suchen.
+            }
+        }
+        throw AssertionError("Kommt nicht zur Ruhe: $selector")
+    }
+
     private fun shot(name: String) {
         Thread.sleep(1200)
         val dir = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
@@ -75,31 +94,31 @@ class AppTest {
 
     @Test fun appQuickEntryCompleteAndUndo() {
         start(MainActivity::class.java)
-        find(By.desc("Neues Todo")).click()
+        tap(By.desc("Neues Todo"))
         find(By.clazz("android.widget.EditText")).text = "Paket abholen"
-        find(By.text("1 Std.")).click()
+        tap(By.text("1 Std."))
         shot("1-schnelleingabe")
-        find(By.text("Speichern")).click()
+        tap(By.text("Speichern"))
         until("gespeichert") { open().size == 1 }
         val due = open().single().dueAt!!
         assertTrue(due - System.currentTimeMillis() in 58 * 60_000L..60 * 60_000L)
 
-        find(By.desc("Paket abholen erledigen")).click()
+        tap(By.desc("Paket abholen erledigen"))
         until("erledigt") { open().isEmpty() }
-        find(By.text("Rückgängig")).click()
+        tap(By.text("Rückgängig"))
         until("wieder offen") { open().size == 1 }
     }
 
     @Test fun appCustomTimer() {
         start(MainActivity::class.java)
-        find(By.desc("Neues Todo")).click()
+        tap(By.desc("Neues Todo"))
         find(By.clazz("android.widget.EditText")).text = "Blumen gießen"
-        find(By.textStartsWith("Eigener Timer")).click()
-        find(By.text("Wöchentlich")).click()
-        find(By.text("Do")).click()
-        find(By.desc("Mehr")).click()
+        tap(By.textStartsWith("Eigener Timer"))
+        tap(By.text("Wöchentlich"))
+        tap(By.text("Do"))
+        tap(By.desc("Mehr"))
         shot("2-eigener-timer")
-        find(By.text("Speichern")).click()
+        tap(By.text("Speichern"))
         until("gespeichert") { open().size == 1 }
         val rule = open().single().repeat
         assertEquals(RepeatRule(RepeatUnit.WEEKS, 2, weekdays = 0b0001000), rule)
@@ -120,25 +139,25 @@ class AppTest {
         shot("3-widgets")
 
         // Abhaken einer Serie: der nächste Termin rückt nach.
-        find(By.desc("Müll rausbringen erledigen")).click()
+        tap(By.desc("Müll rausbringen erledigen"))
         until("erledigt") { runBlocking { repo.dao.doneFlow().first().size } == 1 }
         assertEquals(3, open().size)
         assertTrue(open().first { it.title == "Müll rausbringen" }.dueAt!! > now + 20 * 3_600_000)
 
         // Vorlage legt ohne Umweg ein Todo an.
-        find(By.text("Wasser")).click()
+        tap(By.text("Wasser"))
         until("Vorlage angelegt") { open().any { it.title == "Wasser trinken" } }
         find(By.desc("Wasser trinken erledigen"))
 
         // Eintragen über das einzeilige Widget.
-        find(By.text("1 Std.")).click()
+        tap(By.text("1 Std."))
         find(By.clazz("android.widget.EditText")).text = "Vom Widget"
         shot("4-widget-eingabe")
-        find(By.text("Speichern")).click()
+        tap(By.text("Speichern"))
         until("gespeichert") { open().any { it.title == "Vom Widget" } }
 
         // Zeile antippen öffnet das Todo.
-        find(By.text("Rechnung bezahlen")).click()
+        tap(By.text("Rechnung bezahlen"))
         find(By.text("Todo bearbeiten"))
         device.pressBack()
         device.pressBack()
@@ -146,10 +165,10 @@ class AppTest {
         start(MainActivity::class.java)
         find(By.text("Vom Widget"))
         shot("5-liste")
-        find(By.text("Vorlagen")).click()
+        tap(By.text("Vorlagen"))
         find(By.text("Wiederkehrende Todos"))
         shot("6-vorlagen")
-        find(By.desc("Wochenplanung bearbeiten")).click()
+        tap(By.desc("Wochenplanung bearbeiten"))
         find(By.text("Vorlage bearbeiten"))
         shot("7-vorlage-bearbeiten")
     }
@@ -170,17 +189,17 @@ class AppTest {
         instrumentation.addMonitor(monitor)
         try {
             start(WidgetHostActivity::class.java)
-            find(By.desc("Todo einsprechen")).click()
+            tap(By.desc("Todo einsprechen"))
             find(By.text("Milch und Brot kaufen"))
             shot("9-einsprechen")
-            find(By.text("Speichern")).click()
+            tap(By.text("Speichern"))
             until("gespeichert") { open().singleOrNull()?.title == "Milch und Brot kaufen" }
 
             start(MainActivity::class.java)
-            find(By.desc("Neues Todo")).click()
-            find(By.desc("Todo einsprechen")).click()
+            tap(By.desc("Neues Todo"))
+            tap(By.desc("Todo einsprechen"))
             find(By.text("Milch und Brot kaufen"))
-            find(By.text("Speichern")).click()
+            tap(By.text("Speichern"))
             until("gespeichert") { open().size == 2 }
             assertEquals(2, asked)
         } finally {
@@ -195,8 +214,8 @@ class AppTest {
         shot("8-erinnerung")
         // Android zeigt die Aktionen je nach Version in Großbuchstaben.
         val done = By.text(Pattern.compile("erledigt", Pattern.CASE_INSENSITIVE))
-        if (!device.hasObject(done)) find(By.res("android:id/expand_button")).click()
-        find(done).click()
+        if (!device.hasObject(done)) tap(By.res("android:id/expand_button"))
+        tap(done)
         until("erledigt") { open().isEmpty() }
         device.pressBack()
     }
