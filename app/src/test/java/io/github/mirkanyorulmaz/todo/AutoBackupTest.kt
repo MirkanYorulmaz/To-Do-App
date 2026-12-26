@@ -30,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /** Ordner des Handys als einfaches Verzeichnis. */
 class FakeDocuments : DocumentsProvider() {
@@ -66,6 +67,13 @@ class AutoBackupTest {
     private val folder: Uri = DocumentsContract.buildTreeDocumentUri("test.documents", "root")
     private val files get() = FakeDocuments.dir.listFiles()!!.toList()
     private val prefs get() = app.getSharedPreferences(AutoBackup.PREFS, Context.MODE_PRIVATE)
+
+    /** Nennt bei einem Fehler auch den Grund. */
+    private fun assertWorked() {
+        val reasons = ShadowLog.getLogsForTag(AutoBackup.TAG).mapNotNull { it.throwable?.stackTraceToString() }
+        assertFalse(reasons.joinToString(), app.autoBackup.state.value.failed)
+    }
+
     private fun run(block: suspend () -> Unit) = runBlocking { block() }
 
     @Before fun setUp() {
@@ -91,7 +99,7 @@ class AutoBackupTest {
 
     @Test fun savesAtOnceAndThenDaily() = run {
         app.autoBackup.enable(folder, null)
-        assertFalse(app.autoBackup.state.value.failed)
+        assertWorked()
         assertEquals(app.repo.snapshot().todos.single().title, BackupFile.read(files.single().readText()).data.todos.single().title)
         val job = app.getSystemService(JobScheduler::class.java).allPendingJobs.single()
         assertTrue(job.isPeriodic && job.isPersisted)
@@ -112,7 +120,7 @@ class AutoBackupTest {
         app.autoBackup.enable(folder, null)
         files.single().delete()
         app.autoBackup.run()
-        assertFalse(app.autoBackup.state.value.failed)
+        assertWorked()
         assertEquals(1, files.size)
     }
 
@@ -148,7 +156,7 @@ class AutoBackupTest {
         assertEquals(0L, app.autoBackup.state.value.lastAt)
         FakeDocuments.broken = false
         app.autoBackup.run()
-        assertFalse(app.autoBackup.state.value.failed)
+        assertWorked()
         assertTrue(app.autoBackup.state.value.lastAt > 0)
     }
 

@@ -283,6 +283,72 @@ class AppTest {
         shot("25-wartung-bearbeiten")
     }
 
+    /** Sichert über die echte Dateiauswahl des Handys, löscht alles und holt es zurück. */
+    @Test fun backupAndRestore() {
+        runBlocking {
+            repo.save(Todo(title = "Paket abholen"))
+            repo.save(Care.blank(Area.CAR, LocalDate.now(), ZoneId.systemDefault()).copy(title = "TÜV (HU)"))
+        }
+        start(MainActivity::class.java)
+        tap(By.desc("Einstellungen"))
+        tap(By.text("Jetzt sichern"))
+        find(By.text("Mit Passwort schützen?"))
+        enterPasswords("Sommer 2026!")
+        shot("40-passwort")
+        tap(By.text("Weiter"))
+        // Knopf der Android-Dateiauswahl
+        tap(By.text(Pattern.compile("save|speichern", Pattern.CASE_INSENSITIVE)).pkg(Pattern.compile(".*documentsui")))
+        find(By.text("Sicherung gespeichert"))
+
+        runBlocking { repo.dao.open().forEach { repo.delete(it.id) } }
+        tap(By.text("Sicherung wiederherstellen"))
+        tap(By.textStartsWith("todo-sicherung-"))
+        find(By.text("Passwort der Sicherung"))
+        enterPasswords("falsches Passwort")
+        tap(By.text("Öffnen"))
+        find(By.textStartsWith("Falsches Passwort"))
+        enterPasswords("Sommer 2026!")
+        tap(By.text("Öffnen"))
+        find(By.textContains("1 offene Todos, 1 Wartungen"))
+        shot("41-wiederherstellen")
+        tap(By.text("Alles ersetzen"))
+        tap(By.text("Ersetzen"))
+        until("wiederhergestellt") { open().map { it.title }.toSet() == setOf("Paket abholen", "TÜV (HU)") }
+        shot("42-sicherung")
+    }
+
+    private fun enterPasswords(text: String) =
+        device.findObjects(By.clazz("android.widget.EditText")).forEach { it.text = text }
+
+    /** Wählt einen Ordner in der echten Ordnerauswahl und prüft die erste Sicherung. */
+    @Test fun dailyBackup() {
+        runBlocking { repo.save(Todo(title = "Paket abholen")) }
+        device.executeShellCommand("mkdir -p /sdcard/Documents/Sicherung")
+        start(MainActivity::class.java)
+        tap(By.desc("Einstellungen"))
+        try {
+            tap(By.text("Täglich automatisch sichern"))
+            tap(By.text("Ohne Passwort"))
+            find(By.pkg(Pattern.compile(".*documentsui")))
+            shot("43-ordnerauswahl")
+            if (!device.hasObject(By.text("Sicherung"))) tap(By.text("Documents"))
+            tap(By.text("Sicherung"))
+            tap(By.text(Pattern.compile("use this folder", Pattern.CASE_INSENSITIVE)))
+            tap(By.text(Pattern.compile("allow", Pattern.CASE_INSENSITIVE)))
+            until("gesichert") { context.app.autoBackup.state.value.lastAt > 0 }
+            assertTrue(!context.app.autoBackup.state.value.failed)
+            shot("44-taegliche-sicherung")
+            val files = { device.executeShellCommand("ls /sdcard/Documents/Sicherung").trim().lines() }
+            assertEquals(1, files().size)
+            // Am selben Tag wird dieselbe Datei überschrieben.
+            runBlocking { context.app.autoBackup.run() }
+            assertEquals(1, files().size)
+        } finally {
+            context.app.autoBackup.disable()
+            device.executeShellCommand("rm -r /sdcard/Documents/Sicherung")
+        }
+    }
+
     @Test fun themes() {
         runBlocking { repo.save(Todo(title = "Geschenkidee notieren")) }
         try {

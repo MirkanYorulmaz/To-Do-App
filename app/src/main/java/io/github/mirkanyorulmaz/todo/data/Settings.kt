@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemeColor(val label: String) {
     /** Farben des Hintergrundbilds, gibt es ab Android 12. */
-    SYSTEM("Hintergrundbild"),
+    SYSTEM("Systemfarbe"),
     FOREST("Wald"),
     OCEAN("Ozean"),
     SUNSET("Abendrot"),

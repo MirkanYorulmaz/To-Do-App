@@ -99,7 +99,7 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
         } catch (e: Exception) {
             // Ordner gelöscht, Zugriff entzogen, Speicher voll: in den Einstellungen anzeigen, nicht abstürzen.
             if (e !is IOException && e !is SecurityException && e !is IllegalArgumentException && e !is IllegalStateException) throw e
-            Log.w("AutoBackup", "Sicherung fehlgeschlagen: ${e.javaClass.simpleName}")
+            Log.w(TAG, "Sicherung fehlgeschlagen", e)
             true
         }
         prefs.edit(commit = true) {
@@ -143,6 +143,7 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
 
     companion object {
         const val MIME = "application/json"
+        const val TAG = "AutoBackup"
         const val PREFS = "auto_backup"
         private const val JOB = 1
         private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
