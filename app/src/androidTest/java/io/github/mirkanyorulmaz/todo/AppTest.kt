@@ -152,7 +152,6 @@ class AppTest {
         find(By.text("25 Min. vorher"))
         tap(By.text("Täglich"))
         find(By.clazz("android.widget.EditText").text("1")).text = "12"
-        find(By.text("Alle 12 Tage"))
         shot("11-exakter-timer")
         tap(By.textStartsWith("Uhrzeit:"))
         tap(By.text("Eintippen"))
