@@ -61,6 +61,7 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
                 putInt(ITERATIONS, key.iterations)
             }
         }
+        current.value = load()
         schedule()
         run()
     }
