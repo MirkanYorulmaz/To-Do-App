@@ -13,13 +13,22 @@ object Schedule {
 
     private const val MINUTE = 60_000L
 
-    /** Alle Termine einer Serie ab [start], aufsteigend. */
-    fun occurrences(start: Long, rule: RepeatRule, zone: ZoneId): Sequence<Long> {
+    /**
+     * Alle Termine einer Serie ab [start], aufsteigend. Bei Minuten und Stunden werden Termine
+     * vor [from] übersprungen, damit lange laufende Serien schnell bleiben.
+     */
+    fun occurrences(start: Long, rule: RepeatRule, zone: ZoneId, from: Long = start): Sequence<Long> {
         val first = Instant.ofEpochMilli(start).atZone(zone)
         val step = rule.interval.coerceAtLeast(1).toLong()
-        val steps = generateSequence(0L) { it + step }
+        val skipped = when (rule.unit) {
+            RepeatUnit.MINUTES -> (from - start).coerceAtLeast(0) / (step * MINUTE)
+            RepeatUnit.HOURS -> (from - start).coerceAtLeast(0) / (step * 60 * MINUTE)
+            else -> 0
+        }
+        val steps = generateSequence(skipped * step) { it + step }
         val all: Sequence<ZonedDateTime> = when (rule.unit) {
             RepeatUnit.NONE -> sequenceOf(first)
+            RepeatUnit.MINUTES -> steps.map { first.plusMinutes(it) }
             RepeatUnit.HOURS -> steps.map { first.plusHours(it) }
             RepeatUnit.DAYS -> steps.map { first.plusDays(it) }
             RepeatUnit.MONTHS -> steps.map { first.plusMonths(it) }
@@ -36,7 +45,7 @@ object Schedule {
         }
         var result = all.map { it.toInstant().toEpochMilli() }
         rule.until?.let { end -> result = result.takeWhile { it <= end } }
-        if (rule.repeats) rule.count?.let { result = result.take(it) }
+        if (rule.repeats) rule.count?.let { result = result.take((it - skipped).coerceAtLeast(0).toInt()) }
         return result
     }
 
@@ -54,18 +63,18 @@ object Schedule {
         val due = todo.dueAt ?: return null
         if (!todo.repeat.repeats) return null
         val after = maxOf(due, now)
-        return occurrences(todo.seriesStart ?: due, todo.repeat, zone).firstOrNull { it > after }
+        return occurrences(todo.seriesStart ?: due, todo.repeat, zone, from = after).firstOrNull { it > after }
     }
 
-    /** Erinnerungszeiten aller noch offenen Termine, aufsteigend. */
-    private fun reminders(todo: Todo, zone: ZoneId): Sequence<Long> {
+    /** Erinnerungszeiten der noch offenen Termine, aufsteigend und vollständig ab [after]. */
+    private fun reminders(todo: Todo, after: Long, zone: ZoneId): Sequence<Long> {
         val due = todo.dueAt ?: return emptySequence()
         val lead = todo.leadMinutes ?: return emptySequence()
         if (todo.doneAt != null) return emptySequence()
-        val leadMillis = if (todo.repeat.unit == RepeatUnit.HOURS) 0 else lead * MINUTE
+        val leadMillis = if (todo.repeat.withinDay) 0 else lead * MINUTE
         val dates =
             if (todo.repeat.repeats) {
-                occurrences(todo.seriesStart ?: due, todo.repeat, zone).dropWhile { it < due }
+                occurrences(todo.seriesStart ?: due, todo.repeat, zone, from = maxOf(due, after)).dropWhile { it < due }
             } else {
                 sequenceOf(due)
             }
@@ -77,7 +86,7 @@ object Schedule {
 
     fun nextReminder(todo: Todo, after: Long, zone: ZoneId): Long? {
         val snooze = todo.snoozedUntil?.takeIf { it > after && todo.doneAt == null }
-        return listOfNotNull(snooze, reminders(todo, zone).firstOrNull { it > after }).minOrNull()
+        return listOfNotNull(snooze, reminders(todo, after, zone).firstOrNull { it > after }).minOrNull()
     }
 
     /** War im Zeitraum ([from], [to]] eine Erinnerung fällig? */
@@ -126,6 +135,21 @@ object Schedule {
 
     /** In n Minuten, auf volle Minuten gerundet. */
     fun inMinutes(now: Long, minutes: Int): Long = (now + minutes * MINUTE) / MINUTE * MINUTE
+
+    /** Termin nach Wahl eines Tages; ohne bisherige Uhrzeit 9 Uhr oder, falls vorbei, in einer Stunde. */
+    fun withDate(due: Long?, day: LocalDate, now: Long, zone: ZoneId): Long {
+        if (due != null) return millis(day.atTime(Instant.ofEpochMilli(due).atZone(zone).toLocalTime()).atZone(zone))
+        val morning = millis(day.atTime(9, 0).atZone(zone))
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        return if (day == today && morning <= now) inMinutes(now, 60) else morning
+    }
+
+    /** Termin nach Wahl einer Uhrzeit; ohne bisherigen Tag der nächste, an dem sie noch kommt. */
+    fun withTime(due: Long?, time: LocalTime, now: Long, zone: ZoneId): Long {
+        val day = Instant.ofEpochMilli(due ?: now).atZone(zone).toLocalDate()
+        val at = millis(day.atTime(time).atZone(zone))
+        return if (due == null && at <= now) millis(day.plusDays(1).atTime(time).atZone(zone)) else at
+    }
 
     fun millis(z: ZonedDateTime) = z.toInstant().toEpochMilli()
 }

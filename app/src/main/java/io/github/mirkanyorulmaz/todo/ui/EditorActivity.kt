@@ -186,6 +186,7 @@ class EditorActivity : ComponentActivity() {
         var title by remember { mutableStateOf(TextFieldValue(initial.title, TextRange(initial.title.length))) }
         var todo by remember { mutableStateOf(initial) }
         var quick by remember { mutableStateOf(initialQuick ?: QuickTime.NONE.takeIf { initial.dueAt == null }) }
+        var custom by remember { mutableStateOf<Int?>(null) }
         var details by remember { mutableStateOf(initial.id != 0L || initial.repeat.repeats) }
         var pickDate by remember { mutableStateOf(false) }
         var pickTime by remember { mutableStateOf(false) }
@@ -200,7 +201,10 @@ class EditorActivity : ComponentActivity() {
             closeAfter { app.repo.save(todo.copy(title = title.text.trim(), note = todo.note.trim())) }
         }
 
-        fun setDue(at: Long?) {
+        /** [q] und [minutes] markieren, womit der Termin gewählt wurde. */
+        fun setDue(at: Long?, q: QuickTime? = null, minutes: Int? = null) {
+            quick = q
+            custom = minutes
             todo = todo.copy(dueAt = at, repeat = if (at == null) RepeatRule() else todo.repeat)
         }
 
@@ -255,56 +259,58 @@ class EditorActivity : ComponentActivity() {
             ChipRow {
                 QuickTime.entries.forEach { q ->
                     Choice(Labels.quick(q, now, zone), quick == q) {
-                        quick = q
-                        setDue(q.resolve(System.currentTimeMillis(), zone))
+                        setDue(q.resolve(System.currentTimeMillis(), zone), q)
                     }
                 }
+                DurationChoice(
+                    title = "In welcher Zeit?", empty = "Eigene Dauer …",
+                    label = { "In ${Labels.duration(it)}" }, value = custom,
+                ) { setDue(Schedule.inMinutes(System.currentTimeMillis(), it), minutes = it) }
                 if (!details) {
-                    Choice("Eigener Timer …", false) {
+                    Choice("Wiederholen, erinnern …", false) {
                         // Tastatur weg, damit die Einstellungen Platz haben.
                         focusManager.clearFocus()
                         details = true
                         if (todo.dueAt == null) {
-                            quick = QuickTime.HOUR_1
-                            setDue(QuickTime.HOUR_1.resolve(System.currentTimeMillis(), zone))
+                            setDue(QuickTime.HOUR_1.resolve(System.currentTimeMillis(), zone), QuickTime.HOUR_1)
                         }
                     }
                 }
             }
-            todo.dueAt?.let { due ->
-                val current = Instant.ofEpochMilli(due).atZone(zone)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickDate = true }) { Text(Labels.day(due, now, zone)) }
-                    OutlinedButton(onClick = { pickTime = true }) { Text("${Labels.time(due, zone)} Uhr") }
+            val due = todo.dueAt
+            ChipRow {
+                OutlinedButton(onClick = { pickDate = true }) {
+                    Text(if (due == null) "Datum wählen" else "Datum: ${Labels.day(due, now, zone)}")
                 }
-                if (due < now) {
-                    Text(
-                        "Dieser Termin liegt in der Vergangenheit.",
-                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                    )
+                OutlinedButton(onClick = { pickTime = true }) {
+                    Text(if (due == null) "Uhrzeit wählen" else "Uhrzeit: ${Labels.time(due, zone)}")
                 }
-                if (pickDate) DateDialog(current.toLocalDate(), { pickDate = false }) {
-                    quick = null
-                    setDue(Schedule.millis(it.atTime(current.toLocalTime()).atZone(zone)))
-                    pickDate = false
-                }
-                if (pickTime) TimeDialog(current.toLocalTime(), { pickTime = false }) {
-                    quick = null
-                    setDue(Schedule.millis(current.toLocalDate().atTime(it).atZone(zone)))
-                    pickTime = false
-                }
+            }
+            if (due != null && due < now) {
+                Text(
+                    "Dieser Termin liegt in der Vergangenheit.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            val shown = Instant.ofEpochMilli(due ?: now).atZone(zone)
+            if (pickDate) DateDialog(shown.toLocalDate(), { pickDate = false }) {
+                setDue(Schedule.withDate(due, it, System.currentTimeMillis(), zone))
+                pickDate = false
+            }
+            if (pickTime) TimeDialog(shown.toLocalTime(), { pickTime = false }) {
+                setDue(Schedule.withTime(due, it, System.currentTimeMillis(), zone))
+                pickTime = false
             }
 
             if (details) {
                 RepeatFields(todo.repeat, forTemplate = false, zone) { rule ->
                     // Eine Wiederholung braucht einen Starttermin.
                     if (todo.dueAt == null) {
-                        quick = QuickTime.HOUR_1
-                        todo = todo.copy(dueAt = QuickTime.HOUR_1.resolve(System.currentTimeMillis(), zone))
+                        setDue(QuickTime.HOUR_1.resolve(System.currentTimeMillis(), zone), QuickTime.HOUR_1)
                     }
                     todo = todo.copy(repeat = rule)
                 }
-                if (todo.dueAt != null && todo.repeat.unit != RepeatUnit.HOURS) {
+                if (todo.dueAt != null && !todo.repeat.withinDay) {
                     LeadFields(todo.leadMinutes) { todo = todo.copy(leadMinutes = it) }
                 }
                 SectionLabel("Notiz")
@@ -373,9 +379,14 @@ class EditorActivity : ComponentActivity() {
             when (t.timing) {
                 TemplateTiming.NONE -> Unit
                 TemplateTiming.IN_MINUTES -> ChipRow {
-                    listOf(5, 15, 30, 60, 120, 240, 1440).forEach { m ->
+                    val presets = listOf(5, 15, 30, 60, 120, 240, 1440)
+                    presets.forEach { m ->
                         Choice(Labels.duration(m), t.minutes == m) { t = t.copy(minutes = m) }
                     }
+                    DurationChoice(
+                        title = "In welcher Zeit?", empty = "Eigene Dauer …", label = { Labels.duration(it) },
+                        value = t.minutes.takeIf { it !in presets },
+                    ) { t = t.copy(minutes = it) }
                 }
                 TemplateTiming.AT_TIME -> {
                     OutlinedButton(onClick = { pickTime = true }) { Text("${Labels.time(t.minutes)} Uhr") }
@@ -385,7 +396,7 @@ class EditorActivity : ComponentActivity() {
                     }
                 }
             }
-            if (t.timing != TemplateTiming.NONE && t.repeat.unit != RepeatUnit.HOURS) {
+            if (t.timing != TemplateTiming.NONE && !t.repeat.withinDay) {
                 LeadFields(t.leadMinutes) { t = t.copy(leadMinutes = it) }
             }
 

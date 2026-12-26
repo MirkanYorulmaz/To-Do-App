@@ -2,9 +2,9 @@
 
 Android-App zum schnellen Eintragen von Todos, in der App oder direkt über ein Homescreen-Widget.
 
-- **Schnelleingabe:** Text eintippen, Zeit antippen (15 Min., 1 Std., heute Abend, morgen, nächster Montag), fertig.
+- **Schnelleingabe:** Text eintippen, Zeit antippen (15 Min., 1 Std., heute Abend, morgen, nächster Montag) oder eine beliebige Dauer wie „2 Std. 47 Min.“ eingeben, fertig.
 - **Einsprechen:** Mikrofon in der App oder im Widget antippen; der gesprochene Text wird zum Todo (über die Spracherkennung des Handys).
-- **Eigener Timer:** Datum, Uhrzeit, Wiederholung (stündlich bis jährlich, jeder n-te Tag/Woche/Monat, Wochentage), Ende und Vorlauf der Erinnerung.
+- **Eigener Timer:** Datum, Uhrzeit minutengenau, Wiederholung (alle n Minuten, Stunden, Tage, Wochen, Monate oder Jahre, Wochentage), Ende und beliebiger Vorlauf der Erinnerung.
 - **Vorlagen:** für schnelle Notizen und für wiederkehrende Todos. Je Vorlage einstellbar, ob ein Tipp sofort anlegt oder erst die Eingabe öffnet.
 - **Widgets:** „Eine Zeile“ (4×1) und „Mehrere Zeilen“ (ab 4×2, in der Höhe veränderbar), beide über die volle Breite.
 - **Erinnerungen:** mit „Erledigt“, „+10 Min.“ und „+1 Std.“ direkt in der Benachrichtigung.
