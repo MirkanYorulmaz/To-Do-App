@@ -54,6 +54,7 @@ fun ColumnScope.CareForm(
         todo = todo.copy(repeat = rule, dueAt = due)
     }
 
+    val due = todo.dueAt ?: now
     Text(if (isNew) "Neue Wartung" else "Wartung bearbeiten", style = MaterialTheme.typography.titleMedium)
     FormFields {
         ChipRow {
@@ -104,7 +105,6 @@ fun ColumnScope.CareForm(
             Stepper(todo.repeat.interval, 1..99, Labels.repeat(todo.repeat)) { setRule(todo.repeat.copy(interval = it)) }
         }
 
-        val due = todo.dueAt ?: now
         SectionLabel("Nächster Termin")
         ChipRow {
             OutlinedButton(onClick = { pickDue = true }) { Text(Labels.date(due, zone)) }
