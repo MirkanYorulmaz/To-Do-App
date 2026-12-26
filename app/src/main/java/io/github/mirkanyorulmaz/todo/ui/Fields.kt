@@ -211,7 +211,7 @@ private fun NumberField(unit: String, value: String, modifier: Modifier, onChang
     label = { Text(unit) },
     singleLine = true,
     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-    modifier = modifier.semantics { contentDescription = unit },
+    modifier = modifier,
 )
 
 @Composable

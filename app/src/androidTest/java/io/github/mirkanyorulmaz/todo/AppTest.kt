@@ -124,25 +124,34 @@ class AppTest {
         assertEquals(RepeatRule(RepeatUnit.WEEKS, 2, weekdays = 0b0001000), rule)
     }
 
+    /** Füllt den Dauer-Dialog; seine drei Felder sind schmaler als das Textfeld dahinter. */
+    private fun enterDuration(hours: Int, minutes: Int) {
+        find(By.text("OK"))
+        val fields = device.findObjects(By.clazz("android.widget.EditText"))
+            .filter { it.visibleBounds.width() < device.displayWidth / 2 }.sortedBy { it.visibleBounds.left }
+        assertEquals(3, fields.size)
+        fields[1].text = "$hours"
+        fields[2].text = "$minutes"
+    }
+
     /** Vom Widget aus: krumme Dauer, getippte Uhrzeit, eigener Abstand und Vorlauf. */
     @Test fun widgetExactTimer() {
         start(WidgetHostActivity::class.java)
         tap(By.text("1 Std."))
         find(By.clazz("android.widget.EditText")).text = "Kuchen aus dem Ofen"
         tap(By.textStartsWith("Eigene Dauer"))
-        find(By.desc("Std.")).text = "2"
-        find(By.desc("Min.")).text = "47"
+        enterDuration(hours = 2, minutes = 47)
         shot("10-eigene-dauer")
         tap(By.text("OK"))
         find(By.text("In 2 Std. 47 Min."))
 
         tap(By.textStartsWith("Wiederholen, erinnern"))
         tap(By.textStartsWith("Eigener Vorlauf"))
-        find(By.desc("Min.")).text = "25"
+        enterDuration(hours = 0, minutes = 25)
         tap(By.text("OK"))
         find(By.text("25 Min. vorher"))
         tap(By.text("Täglich"))
-        find(By.desc("Anzahl")).text = "12"
+        find(By.clazz("android.widget.EditText").text("1")).text = "12"
         find(By.text("Alle 12 Tage"))
         shot("11-exakter-timer")
         tap(By.textStartsWith("Uhrzeit:"))
