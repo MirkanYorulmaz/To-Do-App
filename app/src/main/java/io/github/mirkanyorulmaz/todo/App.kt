@@ -2,6 +2,7 @@ package io.github.mirkanyorulmaz.todo
 
 import android.app.Application
 import android.content.Context
+import io.github.mirkanyorulmaz.todo.backup.AutoBackup
 import io.github.mirkanyorulmaz.todo.data.Repo
 import io.github.mirkanyorulmaz.todo.data.Settings
 import io.github.mirkanyorulmaz.todo.reminder.Reminders
@@ -18,10 +19,21 @@ class App : Application() {
     lateinit var settings: Settings
         private set
 
+    lateinit var autoBackup: AutoBackup
+        private set
+
+    /**
+     * Fertige Sicherung und Passwort, während die Dateiauswahl offen ist. Bewusst nur im Speicher,
+     * damit Android sie nicht zusammen mit dem Bildschirmzustand ablegt.
+     */
+    var pendingExport: String? = null
+    var pendingPassword: String? = null
+
     override fun onCreate() {
         super.onCreate()
         settings = Settings(this)
         repo = Repo(this)
+        autoBackup = AutoBackup(this, repo)
         Reminders.createChannel(this)
         scope.launch { repo.seed() }
     }
