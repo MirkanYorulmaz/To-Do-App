@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -22,10 +23,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
@@ -65,19 +70,23 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.app
+import io.github.mirkanyorulmaz.todo.data.AgendaItem
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.Todo
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Bereiche der Navigationsleiste. */
-private enum class Tab(val label: String) { OPEN("Offen"), CARE("Haus & Auto"), TEMPLATES("Vorlagen"), DONE("Erledigt") }
+/** Bereiche der Navigationsleiste; „Erledigt“ ist über „Offen“ erreichbar. */
+private enum class Tab(val label: String) {
+    OPEN("Offen"), CALENDAR("Kalender"), CARE("Haus & Auto"), TEMPLATES("Vorlagen"), DONE("Erledigt")
+}
 
 class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -104,6 +113,7 @@ class MainActivity : ComponentActivity() {
         val history by remember { dao.careHistoryFlow() }.collectAsStateWithLifecycle(emptyList())
         val templates by remember { dao.templatesFlow() }.collectAsStateWithLifecycle(emptyList())
         var tab by rememberSaveable { mutableStateOf(Tab.OPEN) }
+        var day by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
         var confirmClear by remember { mutableStateOf(false) }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -116,11 +126,21 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        BackHandler(tab == Tab.DONE) { tab = Tab.OPEN }
+
         Scaffold(
             topBar = {
                 TopAppBar(
                     title = { Text(tab.label) },
+                    navigationIcon = {
+                        if (tab == Tab.DONE) {
+                            IconButton(onClick = { tab = Tab.OPEN }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+                        }
+                    },
                     actions = {
+                        if (tab == Tab.OPEN) {
+                            IconButton(onClick = { tab = Tab.DONE }) { Icon(Icons.Default.CheckCircle, "Erledigte anzeigen") }
+                        }
                         if (tab == Tab.DONE && done.isNotEmpty()) {
                             TextButton(onClick = { confirmClear = true }) { Text("Alle löschen") }
                         }
@@ -132,15 +152,15 @@ class MainActivity : ComponentActivity() {
             },
             bottomBar = {
                 NavigationBar {
-                    Tab.entries.forEach { t ->
+                    (Tab.entries - Tab.DONE).forEach { t ->
                         NavigationBarItem(
-                            selected = tab == t, onClick = { tab = t },
+                            selected = tab == t || (t == Tab.OPEN && tab == Tab.DONE), onClick = { tab = t },
                             icon = {
                                 when (t) {
-                                    Tab.OPEN -> Icon(Icons.AutoMirrored.Filled.List, null)
+                                    Tab.CALENDAR -> Icon(Icons.Default.DateRange, null)
                                     Tab.CARE -> Icon(painterResource(R.drawable.ic_house), null)
                                     Tab.TEMPLATES -> Icon(Icons.Default.Star, null)
-                                    Tab.DONE -> Icon(Icons.Default.CheckCircle, null)
+                                    else -> Icon(Icons.AutoMirrored.Filled.List, null)
                                 }
                             },
                             label = { Text(t.label, maxLines = 1) },
@@ -150,7 +170,7 @@ class MainActivity : ComponentActivity() {
             },
             floatingActionButton = {
                 val name = when (tab) {
-                    Tab.OPEN -> "Neues Todo"
+                    Tab.OPEN, Tab.CALENDAR -> "Neues Todo"
                     Tab.CARE -> "Neue Wartung"
                     Tab.TEMPLATES -> "Neue Vorlage"
                     Tab.DONE -> null
@@ -160,6 +180,7 @@ class MainActivity : ComponentActivity() {
                         onClick = {
                             startActivity(
                                 when (tab) {
+                                    Tab.CALENDAR -> EditorActivity.on(this, LocalDate.ofEpochDay(day))
                                     Tab.CARE -> EditorActivity.newCare(this, Area.HOUSE)
                                     Tab.TEMPLATES -> EditorActivity.editTemplate(this)
                                     else -> EditorActivity.new(this)
@@ -177,6 +198,12 @@ class MainActivity : ComponentActivity() {
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
                     Tab.OPEN -> open?.let { all -> OpenList(all.filter { Care.inOpenList(it, now) }, now, scope, snackbar) }
+                    Tab.CALENDAR -> CalendarScreen(
+                        open.orEmpty(), remember(done, history) { (done + history).distinctBy { it.id } },
+                        // Rückt um Mitternacht von allein weiter.
+                        today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).toLocalDate(),
+                        selected = LocalDate.ofEpochDay(day), onSelect = { day = it.toEpochDay() },
+                    ) { AgendaRow(it, now) { complete(it.todo, scope, snackbar) } }
                     Tab.CARE -> open?.let { all ->
                         CareScreen(
                             all.filter { it.area != Area.NONE }, history, now,
@@ -271,6 +298,31 @@ class MainActivity : ComponentActivity() {
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+            }
+        }
+    }
+
+    /** Zeile im Kalender: abhaken lässt sich nur der nächste Termin. */
+    @Composable
+    private fun AgendaRow(item: AgendaItem, now: Long, onDone: () -> Unit) {
+        val todo = item.todo
+        if (!item.planned && !item.done) return TodoRow(todo, now, Modifier, onDone)
+        val time = Labels.time(item.at, ZoneId.systemDefault())
+        Row(
+            Modifier.fillMaxWidth().clickable(enabled = !item.done) { startActivity(EditorActivity.edit(this, todo.id)) }
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (item.done) Icons.Default.Check else Icons.Default.Refresh, null,
+                Modifier.padding(horizontal = 12.dp), tint = MaterialTheme.colorScheme.outline,
+            )
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(todo.title, textDecoration = if (item.done) TextDecoration.LineThrough else null)
+                Text(
+                    if (item.done) "Erledigt um $time" else "$time · ${Labels.repeat(todo.repeat)}",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

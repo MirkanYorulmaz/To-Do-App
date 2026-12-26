@@ -159,12 +159,13 @@ class EditorActivity : ComponentActivity() {
             val now = System.currentTimeMillis()
             val id = intent.getLongExtra(ID, 0)
             val templateId = intent.getLongExtra(TEMPLATE_ID, 0)
+            val day = intent.getLongExtra(DAY, NO_DAY).takeIf { it != NO_DAY }?.let(LocalDate::ofEpochDay)
             val quick = intent.getStringExtra(QUICK)?.let { QuickTime.valueOf(it) } ?: QuickTime.NONE
             value = (if (id != 0L) app.repo.dao.get(id) else null)
                 ?: (if (templateId != 0L) app.repo.dao.template(templateId) else null)
                     ?.let { Schedule.fromTemplate(it, now, zone) }
                 ?: intent.getStringExtra(CARE)?.let { Care.blank(Area.valueOf(it), LocalDate.now(zone), zone) }
-                ?: Todo(title = "", dueAt = quick.resolve(now, zone))
+                ?: Todo(title = "", dueAt = day?.let { Schedule.withDate(null, it, now, zone) } ?: quick.resolve(now, zone))
         }
         initial?.let {
             if (it.area == Area.NONE) TodoForm(it, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf)) else EditCare(it)
@@ -433,6 +434,8 @@ class EditorActivity : ComponentActivity() {
         private const val QUICK = "quick"
         private const val VOICE = "voice"
         private const val CARE = "care"
+        private const val DAY = "day"
+        private const val NO_DAY = Long.MIN_VALUE
 
         // Die Daten-URI macht die PendingIntents der Widgets unterscheidbar.
         private fun intent(context: Context, uri: String) =
@@ -440,6 +443,9 @@ class EditorActivity : ComponentActivity() {
 
         fun new(context: Context, quick: QuickTime = QuickTime.NONE): Intent =
             intent(context, "new/${quick.name}").putExtra(QUICK, quick.name)
+
+        /** Neues Todo an einem Kalendertag. */
+        fun on(context: Context, day: LocalDate): Intent = intent(context, "day/$day").putExtra(DAY, day.toEpochDay())
 
         fun newCare(context: Context, area: Area): Intent = intent(context, "care/${area.name}").putExtra(CARE, area.name)
 
