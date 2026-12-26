@@ -3,8 +3,10 @@ package io.github.mirkanyorulmaz.todo
 import androidx.test.core.app.ApplicationProvider
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.Merge
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
+import io.github.mirkanyorulmaz.todo.data.Snapshot
 import io.github.mirkanyorulmaz.todo.data.Todo
 import java.time.LocalDate
 import java.time.ZoneId
@@ -125,5 +127,62 @@ class RepoTest {
         assertNotNull(repo.dao.get(todo.id)!!.snoozedUntil)
         repo.complete(todo.id, todo.dueAt)
         assertNull(repo.dao.get(todo.id)!!.snoozedUntil)
+    }
+
+    // Abgleich
+
+    @Test fun everyChangeIsStamped() = run {
+        repo.save(Todo(title = "Paket"))
+        val first = repo.dao.open().single()
+        assertTrue(first.modifiedAt > 0)
+        Thread.sleep(5)
+        repo.save(first.copy(title = "Paket abholen"))
+        val second = repo.dao.open().single()
+        assertTrue(second.modifiedAt > first.modifiedAt)
+        assertEquals(first.uuid, second.uuid)
+    }
+
+    @Test fun doneOccurrenceGetsItsOwnUuid() = run {
+        saveCare()
+        val care = repo.dao.open().single()
+        repo.complete(care.id, care.dueAt)
+        assertEquals(2, repo.dao.all().map { it.uuid }.toSet().size)
+    }
+
+    @Test fun everyDeletionIsRecorded() = run {
+        saveCare()
+        val care = repo.dao.open().single()
+        repo.complete(care.id, care.dueAt)
+        repo.save(Todo(title = "Paket"))
+        val paket = repo.dao.open().single { it.title == "Paket" }
+        repo.complete(paket.id, null)
+        repo.clearDone()
+        assertEquals(listOf(paket.uuid), repo.dao.tombstones().map { it.uuid })
+
+        val all = repo.dao.all().map { it.uuid }
+        repo.delete(care.id)
+        val template = repo.dao.templates().first()
+        repo.deleteTemplate(template.id)
+        assertEquals((all + paket.uuid + template.uuid).toSet(), repo.dao.tombstones().map { it.uuid }.toSet())
+    }
+
+    @Test fun mergedDataIsStoredCompletely() = run {
+        saveCare()
+        val care = repo.dao.open().single()
+        repo.complete(care.id, care.dueAt)
+        val other = Snapshot(listOf(Todo(id = care.id, title = "Vom anderen Gerät", modifiedAt = 5)))
+        repo.merge { Merge.sync(it, other) }
+        assertEquals(Merge.sync(repo.snapshot(), other), repo.snapshot())
+        assertEquals(setOf("TÜV", "Vom anderen Gerät"), repo.dao.open().map { it.title }.toSet())
+        assertEquals(care.id, history().single().seriesId)
+    }
+
+    @Test fun failedMergeChangesNothing() = run {
+        repo.save(Todo(title = "Paket"))
+        val before = repo.snapshot()
+        val twin = Todo(id = 50, title = "x")
+        // Doppelte Kennung: die Datenbank lehnt ab, nachdem schon gelöscht wurde.
+        assertTrue(runCatching { repo.merge { Snapshot(listOf(twin, twin.copy(id = 51))) } }.isFailure)
+        assertEquals(before, repo.snapshot())
     }
 }
