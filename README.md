@@ -8,6 +8,7 @@ Android-App zum schnellen Eintragen von Todos, in der App oder direkt über ein 
 - **Vorlagen:** für schnelle Notizen und für wiederkehrende Todos. Je Vorlage einstellbar, ob ein Tipp sofort anlegt oder erst die Eingabe öffnet.
 - **Widgets:** „Eine Zeile“ (4×1) und „Mehrere Zeilen“ (ab 4×2, in der Höhe veränderbar), beide über die volle Breite.
 - **Erinnerungen:** mit „Erledigt“, „+10 Min.“ und „+1 Std.“ direkt in der Benachrichtigung.
+- **Aussehen:** sechs Farbthemen oder die Farben des Hintergrundbilds, hell, dunkel oder wie das System. Die Widgets übernehmen das Thema ab Android 12.
 
 Benötigt Android 9 oder neuer.
 

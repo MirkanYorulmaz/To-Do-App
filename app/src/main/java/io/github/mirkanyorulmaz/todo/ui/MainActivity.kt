@@ -3,6 +3,7 @@
 package io.github.mirkanyorulmaz.todo.ui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -25,6 +26,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
@@ -114,6 +116,9 @@ class MainActivity : ComponentActivity() {
                     actions = {
                         if (tab == 2 && done.isNotEmpty()) {
                             TextButton(onClick = { confirmClear = true }) { Text("Alle löschen") }
+                        }
+                        IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                            Icon(Icons.Default.Settings, "Einstellungen")
                         }
                     },
                 )

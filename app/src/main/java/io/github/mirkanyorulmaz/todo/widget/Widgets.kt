@@ -58,16 +58,20 @@ object Widgets {
         if (lineIds.isEmpty() && listIds.isEmpty()) return
 
         val open = context.app.repo.dao.open()
+        val paint = WidgetPaint(context)
         val templates = context.app.repo.dao.templates().filter { it.inWidget }.take(3)
         lineIds.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.widget_line)
-            bindBar(context, views, open)
+            bindBar(context, views, open, paint)
             manager.updateAppWidget(id, views)
         }
         listIds.forEach { id ->
             val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
             val views = RemoteViews(context.packageName, R.layout.widget_list)
-            bindBar(context, views, open)
+            bindBar(context, views, open, paint)
+            paint.background(views, Tone.CHIP, R.id.template_1, R.id.template_2, R.id.template_3)
+            paint.text(views, Tone.TEXT, R.id.template_1, R.id.template_2, R.id.template_3)
+            paint.text(views, Tone.TEXT_SOFT, R.id.empty)
             bindTemplates(context, views, if (height == 0 || height >= TEMPLATE_ROW_MIN_HEIGHT) templates else emptyList())
             views.setRemoteAdapter(R.id.list, Intent(context, ListWidgetService::class.java).setData("todo://list/$id".toUri()))
             views.setEmptyView(R.id.list, R.id.empty)
@@ -86,7 +90,14 @@ object Widgets {
         manager.notifyAppWidgetViewDataChanged(listIds, R.id.list)
     }
 
-    private fun bindBar(context: Context, views: RemoteViews, open: List<Todo>) {
+    private fun bindBar(context: Context, views: RemoteViews, open: List<Todo>, paint: WidgetPaint) {
+        paint.background(views, Tone.BACKGROUND, android.R.id.background)
+        paint.background(views, Tone.ACCENT, R.id.add)
+        paint.icon(views, Tone.ON_ACCENT, R.id.add_icon)
+        paint.text(views, Tone.ON_ACCENT, R.id.add_label, R.id.summary)
+        paint.background(views, Tone.CHIP, R.id.quick_hour, R.id.speak, R.id.pick_template)
+        paint.text(views, Tone.TEXT, R.id.quick_hour)
+        paint.icon(views, Tone.TEXT, R.id.speak, R.id.pick_template)
         val next = open.firstOrNull { it.dueAt != null } ?: open.firstOrNull()
         val summary = when (next) {
             null -> "Nichts offen"
@@ -146,6 +157,11 @@ class ListWidgetService : RemoteViewsService() {
             val due = todo.dueAt?.let { Labels.due(it, now, ZoneId.systemDefault()) }.orEmpty() +
                 if (todo.repeat.repeats) " ↻" else ""
             val overdue = todo.dueAt != null && todo.dueAt < now
+            val paint = WidgetPaint(context)
+            paint.icon(views, Tone.TEXT_SOFT, R.id.check)
+            paint.text(views, Tone.TEXT, R.id.title)
+            paint.text(views, Tone.TEXT_SOFT, R.id.due)
+            paint.text(views, Tone.LATE, R.id.due_late)
             views.setTextViewText(R.id.title, todo.title)
             views.setTextViewText(R.id.due, due)
             views.setTextViewText(R.id.due_late, due)
