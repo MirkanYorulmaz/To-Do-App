@@ -113,7 +113,7 @@ class AppTest {
         start(MainActivity::class.java)
         tap(By.desc("Neues Todo"))
         find(By.clazz("android.widget.EditText")).text = "Blumen gießen"
-        tap(By.textStartsWith("Eigener Timer"))
+        tap(By.textStartsWith("Wiederholen, erinnern"))
         tap(By.text("Wöchentlich"))
         tap(By.text("Do"))
         tap(By.desc("Mehr"))
@@ -122,6 +122,41 @@ class AppTest {
         until("gespeichert") { open().size == 1 }
         val rule = open().single().repeat
         assertEquals(RepeatRule(RepeatUnit.WEEKS, 2, weekdays = 0b0001000), rule)
+    }
+
+    /** Vom Widget aus: krumme Dauer, getippte Uhrzeit, eigener Abstand und Vorlauf. */
+    @Test fun widgetExactTimer() {
+        start(WidgetHostActivity::class.java)
+        tap(By.text("1 Std."))
+        find(By.clazz("android.widget.EditText")).text = "Kuchen aus dem Ofen"
+        tap(By.textStartsWith("Eigene Dauer"))
+        find(By.desc("Std.")).text = "2"
+        find(By.desc("Min.")).text = "47"
+        shot("10-eigene-dauer")
+        tap(By.text("OK"))
+        find(By.text("In 2 Std. 47 Min."))
+
+        tap(By.textStartsWith("Wiederholen, erinnern"))
+        tap(By.textStartsWith("Eigener Vorlauf"))
+        find(By.desc("Min.")).text = "25"
+        tap(By.text("OK"))
+        find(By.text("25 Min. vorher"))
+        tap(By.text("Täglich"))
+        find(By.desc("Anzahl")).text = "12"
+        find(By.text("Alle 12 Tage"))
+        shot("11-exakter-timer")
+        tap(By.textStartsWith("Uhrzeit:"))
+        tap(By.text("Eintippen"))
+        find(By.text("Zifferblatt"))
+        shot("12-uhrzeit-eintippen")
+        tap(By.text("Abbrechen"))
+        tap(By.text("Speichern"))
+
+        until("gespeichert") { open().size == 1 }
+        val todo = open().single()
+        assertTrue(todo.dueAt!! - System.currentTimeMillis() in 164 * 60_000L..167 * 60_000L)
+        assertEquals(RepeatRule(RepeatUnit.DAYS, 12), todo.repeat)
+        assertEquals(25, todo.leadMinutes)
     }
 
     @Test fun widgets() {

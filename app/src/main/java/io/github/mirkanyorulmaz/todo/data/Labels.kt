@@ -43,6 +43,7 @@ object Labels {
         val n = rule.interval
         val base = when (rule.unit) {
             RepeatUnit.NONE -> return ""
+            RepeatUnit.MINUTES -> if (n == 1) "Jede Minute" else "Alle $n Minuten"
             RepeatUnit.HOURS -> if (n == 1) "Stündlich" else "Alle $n Stunden"
             RepeatUnit.DAYS -> if (n == 1) "Täglich" else "Alle $n Tage"
             RepeatUnit.WEEKS -> if (n == 1) "Wöchentlich" else "Alle $n Wochen"
@@ -55,9 +56,7 @@ object Labels {
     fun lead(minutes: Int?): String = when (minutes) {
         null -> "Keine"
         0 -> "Pünktlich"
-        60 -> "1 Std. vorher"
-        1440 -> "1 Tag vorher"
-        else -> "$minutes Min. vorher"
+        else -> "${duration(minutes, "Tage")} vorher"
     }
 
     fun quick(q: QuickTime, now: Long, zone: ZoneId): String = when (q) {
@@ -79,10 +78,15 @@ object Labels {
         return listOf(rule, day, timing).filter { it.isNotEmpty() }.joinToString(" · ")
     }
 
-    fun duration(minutes: Int): String = when {
-        minutes < 60 -> "$minutes Min."
-        minutes % 1440 == 0 -> if (minutes == 1440) "1 Tag" else "${minutes / 1440} Tagen"
-        minutes % 60 == 0 -> "${minutes / 60} Std."
-        else -> "${minutes / 60} Std. ${minutes % 60} Min."
+    /** [days] ist die Mehrzahl passend zum Satz: „in 2 Tagen“, aber „2 Tage vorher“. */
+    fun duration(minutes: Int, days: String = "Tagen"): String {
+        val d = minutes / 1440
+        val h = minutes % 1440 / 60
+        val m = minutes % 60
+        return listOfNotNull(
+            if (d == 1) "1 Tag" else "$d $days".takeIf { d > 0 },
+            "$h Std.".takeIf { h > 0 },
+            "$m Min.".takeIf { m > 0 || minutes == 0 },
+        ).joinToString(" ")
     }
 }

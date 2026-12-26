@@ -4,7 +4,7 @@ import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-enum class RepeatUnit { NONE, HOURS, DAYS, WEEKS, MONTHS, YEARS }
+enum class RepeatUnit { NONE, MINUTES, HOURS, DAYS, WEEKS, MONTHS, YEARS }
 
 /**
  * [weekdays] ist eine Bitmaske (Bit 0 = Montag) und gilt nur für [RepeatUnit.WEEKS];
@@ -18,6 +18,9 @@ data class RepeatRule(
     val count: Int? = null,
 ) {
     val repeats get() = unit != RepeatUnit.NONE
+
+    /** Mehrmals am Tag möglich; dann wird immer zum Termin selbst erinnert. */
+    val withinDay get() = unit == RepeatUnit.MINUTES || unit == RepeatUnit.HOURS
 }
 
 @Entity(tableName = "todos")

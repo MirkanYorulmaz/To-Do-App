@@ -7,29 +7,38 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.mirkanyorulmaz.todo.data.Labels
@@ -55,23 +64,40 @@ fun ChipRow(content: @Composable () -> Unit) =
 fun Choice(label: String, selected: Boolean, onClick: () -> Unit) =
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
 
+/** Zahl per Knopf ändern oder direkt eintippen. */
 @Composable
 fun Stepper(value: Int, range: IntRange, label: String, onChange: (Int) -> Unit) {
+    var text by remember { mutableStateOf("$value") }
+    LaunchedEffect(value) { if (text.toIntOrNull() != value) text = "$value" }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalIconButton(
             onClick = { onChange(value - 1) }, enabled = value > range.first,
             modifier = Modifier.semantics { contentDescription = "Weniger" },
         ) { Text("−") }
-        Text(label, textAlign = TextAlign.Center, modifier = Modifier.widthIn(min = 110.dp))
+        OutlinedTextField(
+            value = text,
+            onValueChange = { input ->
+                text = input.filter { it in '0'..'9' }.take(range.last.toString().length)
+                text.toIntOrNull()?.takeIf { it in range }?.let(onChange)
+            },
+            singleLine = true,
+            textStyle = LocalTextStyle.current.copy(textAlign = TextAlign.Center),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            // Leere oder ungültige Eingaben beim Verlassen auf den gültigen Wert zurücksetzen.
+            modifier = Modifier.width(76.dp).semantics { contentDescription = "Anzahl" }
+                .onFocusChanged { if (!it.isFocused) text = "$value" },
+        )
         FilledTonalIconButton(
             onClick = { onChange(value + 1) }, enabled = value < range.last,
             modifier = Modifier.semantics { contentDescription = "Mehr" },
         ) { Text("+") }
+        Text(label, modifier = Modifier.weight(1f))
     }
 }
 
 private val unitNames = mapOf(
     RepeatUnit.NONE to "Nie",
+    RepeatUnit.MINUTES to "Minütlich",
     RepeatUnit.HOURS to "Stündlich",
     RepeatUnit.DAYS to "Täglich",
     RepeatUnit.WEEKS to "Wöchentlich",
@@ -88,13 +114,17 @@ fun RepeatFields(rule: RepeatRule, forTemplate: Boolean, zone: ZoneId, onChange:
     ChipRow {
         unitNames.filterKeys { !forTemplate || it != RepeatUnit.YEARS }.forEach { (unit, name) ->
             Choice(name, rule.unit == unit) {
-                if (unit != rule.unit) onChange(RepeatRule(unit, until = rule.until, count = rule.count))
+                if (unit != rule.unit) {
+                    // Jede Minute will kaum jemand, deshalb ein ruhigerer Startwert.
+                    val interval = if (unit == RepeatUnit.MINUTES) 30 else 1
+                    onChange(RepeatRule(unit, interval, until = rule.until, count = rule.count))
+                }
             }
         }
     }
     if (!rule.repeats) return
 
-    Stepper(rule.interval, 1..99, Labels.repeat(rule.copy(weekdays = 0))) { onChange(rule.copy(interval = it)) }
+    Stepper(rule.interval, 1..999, Labels.repeat(rule.copy(weekdays = 0))) { onChange(rule.copy(interval = it)) }
 
     if (rule.unit == RepeatUnit.WEEKS) {
         ChipRow {
@@ -129,11 +159,60 @@ fun RepeatFields(rule: RepeatRule, forTemplate: Boolean, zone: ZoneId, onChange:
 
 @Composable
 fun LeadFields(lead: Int?, onChange: (Int?) -> Unit) {
+    val presets = listOf(null, 0, 10, 30, 60, 1440)
     SectionLabel("Erinnerung")
     ChipRow {
-        listOf(null, 0, 10, 30, 60, 1440).forEach { m -> Choice(Labels.lead(m), lead == m) { onChange(m) } }
+        presets.forEach { m -> Choice(Labels.lead(m), lead == m) { onChange(m) } }
+        DurationChoice(
+            title = "Wie lange vorher erinnern?", empty = "Eigener Vorlauf …", label = Labels::lead,
+            value = lead?.takeIf { it !in presets }, onPick = onChange,
+        )
     }
 }
+
+/** Chip für eine frei wählbare Dauer; [value] ist nur gesetzt, wenn keine Vorgabe passt. */
+@Composable
+fun DurationChoice(title: String, empty: String, label: (Int) -> String, value: Int?, onPick: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Choice(value?.let(label) ?: empty, value != null) { open = true }
+    if (open) DurationDialog(title, value ?: 0, onDismiss = { open = false }) {
+        onPick(it)
+        open = false
+    }
+}
+
+/** Dauer in Tagen, Stunden und Minuten; liefert die Summe in Minuten. */
+@Composable
+private fun DurationDialog(title: String, initial: Int, onDismiss: () -> Unit, onPick: (Int) -> Unit) {
+    fun start(n: Int) = if (n == 0) "" else "$n"
+    var days by remember { mutableStateOf(start(initial / 1440)) }
+    var hours by remember { mutableStateOf(start(initial % 1440 / 60)) }
+    var minutes by remember { mutableStateOf(start(initial % 60)) }
+    val total = (days.toIntOrNull() ?: 0) * 1440 + (hours.toIntOrNull() ?: 0) * 60 + (minutes.toIntOrNull() ?: 0)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, style = MaterialTheme.typography.titleMedium) },
+        text = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberField("Tage", days, Modifier.weight(1f)) { days = it }
+                NumberField("Std.", hours, Modifier.weight(1f)) { hours = it }
+                NumberField("Min.", minutes, Modifier.weight(1f)) { minutes = it }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onPick(total) }, enabled = total > 0) { Text("OK") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
+    )
+}
+
+@Composable
+private fun NumberField(unit: String, value: String, modifier: Modifier, onChange: (String) -> Unit) = OutlinedTextField(
+    value = value,
+    onValueChange = { input -> onChange(input.filter { it in '0'..'9' }.take(3)) },
+    label = { Text(unit) },
+    singleLine = true,
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    modifier = modifier.semantics { contentDescription = unit },
+)
 
 @Composable
 fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) -> Unit) {
@@ -154,10 +233,18 @@ fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) ->
 @Composable
 fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
     val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
+    var typing by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text("OK") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Abbrechen") } },
-        text = { Column(horizontalAlignment = Alignment.CenterHorizontally) { TimePicker(state) } },
+        dismissButton = {
+            TextButton(onClick = { typing = !typing }) { Text(if (typing) "Zifferblatt" else "Eintippen") }
+            TextButton(onClick = onDismiss) { Text("Abbrechen") }
+        },
+        text = {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (typing) TimeInput(state) else TimePicker(state)
+            }
+        },
     )
 }

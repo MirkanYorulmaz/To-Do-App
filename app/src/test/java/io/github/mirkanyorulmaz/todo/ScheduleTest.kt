@@ -5,6 +5,7 @@ import io.github.mirkanyorulmaz.todo.data.QuickTime
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit.DAYS
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit.HOURS
+import io.github.mirkanyorulmaz.todo.data.RepeatUnit.MINUTES
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit.MONTHS
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit.WEEKS
 import io.github.mirkanyorulmaz.todo.data.Schedule
@@ -13,7 +14,9 @@ import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.TemplateTiming
 import io.github.mirkanyorulmaz.todo.data.Todo
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,10 +124,56 @@ class ScheduleTest {
         assertEquals("2026-12-28T09:00", s(QuickTime.NEXT_WEEK.resolve(t("2026-12-25T08:54"), zone)))
     }
 
+    @Test fun everyFewMinutes() {
+        val start = t("2026-12-25T10:00")
+        assertEquals(
+            listOf("2026-12-25T10:00", "2026-12-25T10:45", "2026-12-25T11:30"),
+            list("2026-12-25T10:00", RepeatRule(MINUTES, 45), 3),
+        )
+        val rule = RepeatRule(MINUTES, 45, count = 3)
+        assertEquals(
+            listOf("2026-12-25T10:45", "2026-12-25T11:30"),
+            Schedule.occurrences(start, rule, zone, from = t("2026-12-25T11:00")).map { s(it) }.toList(),
+        )
+        val todo = Todo(title = "x", dueAt = start, seriesStart = start, repeat = rule, leadMinutes = 30)
+        assertEquals("2026-12-25T11:30", s(Schedule.nextDue(todo, t("2026-12-25T10:50"), zone)))
+        assertNull(Schedule.nextDue(todo, t("2026-12-25T11:30"), zone))
+        // Immer pünktlich, auch wenn von früher noch ein Vorlauf gespeichert ist.
+        assertEquals("2026-12-25T10:45", s(Schedule.nextReminder(todo, start, zone)))
+        assertNull(Schedule.nextReminder(todo, t("2026-12-25T12:00"), zone))
+    }
+
+    @Test fun longRunningMinuteSeriesStaysFast() {
+        val start = t("2016-12-25T10:00")
+        val todo = Todo(title = "x", dueAt = start, seriesStart = start, repeat = RepeatRule(MINUTES))
+        val began = System.nanoTime()
+        repeat(1000) { Schedule.nextReminder(todo, t("2026-12-25T10:00"), zone) }
+        assertEquals("2026-12-25T10:01", s(Schedule.nextReminder(todo, t("2026-12-25T10:00"), zone)))
+        assertTrue(System.nanoTime() - began < 5_000_000_000)
+    }
+
+    @Test fun pickingDateOrTime() {
+        val now = t("2026-12-25T10:00")
+        val due = t("2026-12-27T14:37")
+        assertEquals("2027-01-03T14:37", s(Schedule.withDate(due, LocalDate.parse("2027-01-03"), now, zone)))
+        assertEquals("2027-01-03T09:00", s(Schedule.withDate(null, LocalDate.parse("2027-01-03"), now, zone)))
+        assertEquals("2026-12-25T11:00", s(Schedule.withDate(null, LocalDate.parse("2026-12-25"), now, zone)))
+        assertEquals("2026-12-27T07:03", s(Schedule.withTime(due, LocalTime.of(7, 3), now, zone)))
+        assertEquals("2026-12-25T17:23", s(Schedule.withTime(null, LocalTime.of(17, 23), now, zone)))
+        assertEquals("2026-12-26T07:03", s(Schedule.withTime(null, LocalTime.of(7, 3), now, zone)))
+    }
+
     @Test fun labels() {
         val now = t("2026-12-25T08:54")
         assertEquals("Heute, 18:00", Labels.due(t("2026-12-25T18:00"), now, zone))
         assertEquals("Morgen, 09:00", Labels.due(t("2026-12-26T09:00"), now, zone))
         assertEquals("Alle 2 Wochen (Mo, Do)", Labels.repeat(RepeatRule(WEEKS, 2, weekdays = 0b0001001)))
+        assertEquals("Alle 45 Minuten", Labels.repeat(RepeatRule(MINUTES, 45)))
+        assertEquals("47 Min.", Labels.duration(47))
+        assertEquals("1 Tag", Labels.duration(1440))
+        assertEquals("2 Tagen 3 Std. 5 Min.", Labels.duration(2 * 1440 + 185))
+        assertEquals("Pünktlich", Labels.lead(0))
+        assertEquals("1 Std. 30 Min. vorher", Labels.lead(90))
+        assertEquals("2 Tage vorher", Labels.lead(2880))
     }
 }
