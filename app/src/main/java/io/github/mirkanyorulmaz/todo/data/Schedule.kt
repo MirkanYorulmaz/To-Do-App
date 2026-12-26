@@ -14,7 +14,7 @@ object Schedule {
     private const val MINUTE = 60_000L
 
     /**
-     * Alle Termine einer Serie ab [start], aufsteigend. Bei Minuten und Stunden werden Termine
+     * Alle Termine einer Serie ab [start], aufsteigend. Bei Minuten, Stunden und Tagen werden Termine
      * vor [from] übersprungen, damit lange laufende Serien schnell bleiben.
      */
     fun occurrences(start: Long, rule: RepeatRule, zone: ZoneId, from: Long = start): Sequence<Long> {
@@ -23,6 +23,8 @@ object Schedule {
         val skipped = when (rule.unit) {
             RepeatUnit.MINUTES -> (from - start).coerceAtLeast(0) / (step * MINUTE)
             RepeatUnit.HOURS -> (from - start).coerceAtLeast(0) / (step * 60 * MINUTE)
+            // Einen Schritt Reserve, weil Tage bei der Zeitumstellung 23 oder 25 Stunden haben.
+            RepeatUnit.DAYS -> ((from - start) / (step * 1440 * MINUTE) - 1).coerceAtLeast(0)
             else -> 0
         }
         val steps = generateSequence(skipped * step) { it + step }

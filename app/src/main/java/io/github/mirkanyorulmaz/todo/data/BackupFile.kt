@@ -90,6 +90,8 @@ object BackupFile {
     } catch (_: StackOverflowError) {
         // Absichtlich tief verschachtelte Datei.
         invalid()
+    } catch (_: OutOfMemoryError) {
+        throw BackupException(BackupError.TOO_BIG)
     }
 
     private fun read(json: JSONObject): Backup {
