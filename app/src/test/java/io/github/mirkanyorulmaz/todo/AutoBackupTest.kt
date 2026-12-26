@@ -18,6 +18,9 @@ import io.github.mirkanyorulmaz.todo.data.BackupFile
 import io.github.mirkanyorulmaz.todo.data.Todo
 import java.io.File
 import java.io.FileNotFoundException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -114,6 +117,14 @@ class AutoBackupTest {
         // Kürzerer Inhalt darf keine Reste des längeren hinterlassen.
         app.autoBackup.run()
         assertEquals(1, BackupFile.read(files.single().readText()).data.todos.size)
+    }
+
+    @Test fun simultaneousRunsCreateOneFile() = run {
+        app.autoBackup.enable(folder, null)
+        files.single().delete()
+        coroutineScope { repeat(8) { launch(Dispatchers.IO) { app.autoBackup.run() } } }
+        assertWorked()
+        assertEquals(1, files.size)
     }
 
     @Test fun deletedFileIsCreatedAgain() = run {

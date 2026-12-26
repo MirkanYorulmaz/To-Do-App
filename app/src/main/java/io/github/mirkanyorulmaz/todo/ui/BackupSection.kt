@@ -180,7 +180,7 @@ fun BackupSection(snackbar: SnackbarHostState) {
                     if (auto.encrypted) ", verschlüsselt" else ", ohne Passwort"
             },
             auto.folder != null,
-        ) { on -> if (on) ask = Purpose.AUTO else app.autoBackup.disable() }
+        ) { on -> if (on) ask = Purpose.AUTO else scope.launch { app.autoBackup.disable() } }
     }
 
     ask?.let { purpose ->

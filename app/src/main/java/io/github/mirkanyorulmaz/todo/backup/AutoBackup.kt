@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class AutoBackupState(val folder: Uri? = null, val encrypted: Boolean = false, val lastAt: Long = 0, val failed: Boolean = false)
 
@@ -36,6 +38,8 @@ data class AutoBackupState(val folder: Uri? = null, val encrypted: Boolean = fal
 class AutoBackup(private val context: Context, private val repo: Repo) {
     // Eigene Datei, die von der Android-Sicherung ausgenommen ist: Sie enthält den Schlüssel, nie das Passwort.
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    /** Android startet den täglichen Auftrag gern sofort, also gleichzeitig mit der ersten Sicherung. */
+    private val lock = Mutex()
     private val current = MutableStateFlow(load())
     val state: StateFlow<AutoBackupState> = current.asStateFlow()
 
@@ -49,6 +53,12 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
     /** Schaltet ein und sichert sofort einmal. Rechnet den Schlüssel aus, also nicht im UI-Thread aufrufen. */
     suspend fun enable(folder: Uri, password: String?) {
         val key = password?.let(BackupKey::create)
+        lock.withLock { configure(folder, key) }
+        schedule()
+        run()
+    }
+
+    private fun configure(folder: Uri, key: BackupKey?) {
         context.contentResolver.takePersistableUriPermission(folder, ACCESS)
         if (state.value.folder != folder) release()
         prefs.edit(commit = true) {
@@ -62,12 +72,10 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
             }
         }
         current.value = load()
-        schedule()
-        run()
     }
 
     /** Schaltet aus; vorhandene Sicherungen bleiben liegen. */
-    fun disable() {
+    suspend fun disable() = lock.withLock {
         context.getSystemService(JobScheduler::class.java).cancel(JOB)
         release()
         prefs.edit(commit = true) { clear() }
@@ -89,8 +97,8 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
         context.getSystemService(JobScheduler::class.java).schedule(job)
     }
 
-    suspend fun run() {
-        val folder = state.value.folder ?: return
+    suspend fun run() = lock.withLock {
+        val folder = state.value.folder ?: return@withLock
         val now = System.currentTimeMillis()
         val failed = try {
             write(folder, BackupFile.write(repo.snapshot(), now, key()))

@@ -344,7 +344,7 @@ class AppTest {
             runBlocking { context.app.autoBackup.run() }
             assertEquals(1, files().size)
         } finally {
-            context.app.autoBackup.disable()
+            runBlocking { context.app.autoBackup.disable() }
             device.executeShellCommand("rm -r /sdcard/Documents/Sicherung")
         }
     }
