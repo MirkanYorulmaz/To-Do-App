@@ -86,6 +86,8 @@ class Repo(private val context: Context) {
     /** Offenes ohne die Wartungen, die noch lange nicht anstehen. */
     suspend fun openList(): List<Todo> = dao.open().filter { Care.inOpenList(it, now) }
 
+    suspend fun careList(): List<Todo> = dao.open().filter { it.area != Area.NONE }
+
     suspend fun clearDone() = change { dao.clearDone() }
 
     suspend fun saveTemplate(template: Template) = change { dao.upsertTemplate(template) }

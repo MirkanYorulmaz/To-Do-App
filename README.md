@@ -8,7 +8,7 @@ Android-App zum schnellen Eintragen von Todos, in der App oder direkt über ein 
 - **Haus & Auto:** Wartungen wie TÜV, Filterwechsel oder Heizung entlüften mit fertigen Vorschlägen, Abstand ab Erledigung oder festem Termin, Erinnerung und Verlauf. In der Liste „Offen“ erscheinen sie erst, wenn sie bald fällig sind.
 - **Kalender:** Monatsübersicht mit Todos, Wiederholungen und Wartungen; ein Tipp auf einen Tag zeigt die Einträge und trägt dort neue ein.
 - **Vorlagen:** für schnelle Notizen und für wiederkehrende Todos. Je Vorlage einstellbar, ob ein Tipp sofort anlegt oder erst die Eingabe öffnet.
-- **Widgets:** „Eine Zeile“ (4×1) und „Mehrere Zeilen“ (ab 4×2, in der Höhe veränderbar), beide über die volle Breite.
+- **Widgets:** „Eine Zeile“ (4×1) und „Mehrere Zeilen“ (ab 4×2, in der Höhe veränderbar), beide über die volle Breite. „Haus & Auto“ zeigt Wartungen und trägt neue ein, von 4×1 bis 4×4.
 - **Erinnerungen:** mit „Erledigt“, „+10 Min.“ und „+1 Std.“ direkt in der Benachrichtigung.
 - **Aussehen:** sechs Farbthemen oder die Farben des Hintergrundbilds, hell, dunkel oder wie das System. Die Widgets übernehmen das Thema ab Android 12.
 

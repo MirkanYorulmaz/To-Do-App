@@ -12,12 +12,19 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import io.github.mirkanyorulmaz.todo.data.Area
+import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.Look
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
 import io.github.mirkanyorulmaz.todo.data.Template
+import io.github.mirkanyorulmaz.todo.data.ThemeColor
+import io.github.mirkanyorulmaz.todo.data.ThemeMode
 import io.github.mirkanyorulmaz.todo.data.Todo
 import io.github.mirkanyorulmaz.todo.ui.MainActivity
 import java.io.File
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.regex.Pattern
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -214,6 +221,83 @@ class AppTest {
         tap(By.desc("Wochenplanung bearbeiten"))
         find(By.text("Vorlage bearbeiten"))
         shot("7-vorlage-bearbeiten")
+    }
+
+    @Test fun careFromAppToCalendar() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        val yearly = RepeatRule(RepeatUnit.YEARS)
+        runBlocking {
+            repo.save(Care.blank(Area.HOUSE, today.minusYears(1).minusDays(4), zone).copy(title = "Rauchmelder prüfen"))
+            repo.save(Care.blank(Area.HOUSE, today, zone).copy(title = "Heizung entlüften", dueAt = Care.at(today.plusMonths(9), zone)))
+            repo.save(Care.blank(Area.CAR, today, zone).copy(title = "Inspektion", dueAt = Care.at(today.plusDays(5), zone), repeat = yearly))
+            repo.save(Todo(title = "Müll rausbringen", dueAt = Care.at(today.plusDays(1), zone), repeat = RepeatRule(RepeatUnit.WEEKS)))
+        }
+        start(MainActivity::class.java)
+        find(By.text("Rauchmelder prüfen"))
+        // Fernes steht nicht in der normalen Liste.
+        assertTrue(!device.hasObject(By.text("Heizung entlüften")))
+
+        tap(By.text("Haus & Auto"))
+        find(By.text("Heizung entlüften"))
+        tap(By.desc("Neue Wartung"))
+        tap(By.text("Auto"))
+        tap(By.text("TÜV (HU)"))
+        shot("20-neue-wartung")
+        tap(By.text("Speichern"))
+        until("gespeichert") { open().any { it.title == "TÜV (HU)" && it.area == Area.CAR } }
+        assertEquals(Care.at(today.plusYears(2), zone), open().single { it.title == "TÜV (HU)" }.dueAt)
+        shot("21-haus-und-auto")
+
+        tap(By.desc("Rauchmelder prüfen erledigen"))
+        until("erledigt") { open().single { it.title == "Rauchmelder prüfen" }.dueAt == Care.at(today.plusYears(1), zone) }
+
+        tap(By.text("Kalender"))
+        find(By.textContains("Heute, "))
+        shot("22-kalender")
+        tap(By.desc("Nächster Monat"))
+        find(By.desc("Neues Todo"))
+        shot("23-kalender-naechster-monat")
+    }
+
+    @Test fun careWidget() {
+        val zone = ZoneId.systemDefault()
+        val today = LocalDate.now(zone)
+        runBlocking {
+            repo.save(Care.blank(Area.CAR, today, zone).copy(title = "TÜV (HU)", dueAt = Care.at(today.plusDays(3), zone)))
+            repo.save(Care.blank(Area.HOUSE, today, zone).copy(title = "Filter wechseln"))
+        }
+        context.startActivity(
+            Intent(context, WidgetHostActivity::class.java).putExtra("care", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+        find(By.text("Filter wechseln"))
+        shot("24-widget-haus-und-auto")
+        tap(By.desc("Neue Wartung fürs Auto"))
+        tap(By.text("Reifendruck prüfen"))
+        tap(By.text("Speichern"))
+        until("gespeichert") { open().any { it.title == "Reifendruck prüfen" } }
+        find(By.text("Reifendruck prüfen"))
+        tap(By.text("Filter wechseln"))
+        find(By.text("Wartung bearbeiten"))
+        shot("25-wartung-bearbeiten")
+    }
+
+    @Test fun themes() {
+        runBlocking { repo.save(Todo(title = "Geschenkidee notieren")) }
+        try {
+            start(MainActivity::class.java)
+            tap(By.desc("Einstellungen"))
+            tap(By.text("Abendrot"))
+            tap(By.text("Dunkel"))
+            until("gemerkt") { context.app.settings.look.value == Look(ThemeColor.SUNSET, ThemeMode.DARK) }
+            shot("30-einstellungen")
+            start(WidgetHostActivity::class.java)
+            find(By.text("Geschenkidee notieren"))
+            shot("31-widgets-abendrot")
+        } finally {
+            context.app.settings.setLook(Look())
+        }
     }
 
     /** Die Spracherkennung selbst gehört zum Handy und wird hier durch eine feste Antwort ersetzt. */

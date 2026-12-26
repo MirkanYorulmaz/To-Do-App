@@ -153,6 +153,14 @@ class CareTest {
         assertEquals("seit 3 Monaten überfällig", r("2026-09-20T09:00"))
     }
 
+    @Test fun widgetSummary() {
+        val soon = care("2026-12-29T09:00").copy(title = "TÜV")
+        val later = care("2027-10-01T09:00").copy(title = "Heizung")
+        assertEquals("Noch nichts geplant", Care.summary(emptyList(), now, zone))
+        assertEquals("1 bald fällig · TÜV, in 3 Tagen", Care.summary(listOf(later, soon), now, zone))
+        assertEquals("Heizung, in 9 Monaten", Care.summary(listOf(later), now, zone))
+    }
+
     @Test fun blankCareIsYearlyFromToday() {
         val blank = Care.blank(Area.CAR, today, zone)
         assertEquals("2027-12-26T09:00", s(blank.dueAt))

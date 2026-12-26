@@ -75,6 +75,15 @@ object Care {
     fun afterDone(done: LocalDate, rule: RepeatRule, zone: ZoneId): Long =
         if (rule.repeats) Schedule.following(at(done, zone), rule, zone) else at(done, zone)
 
+    /** Eine Zeile für Widgets: „2 bald fällig · TÜV (HU), in 3 Tagen“. */
+    fun summary(items: List<Todo>, now: Long, zone: ZoneId): String {
+        val next = items.filter { it.dueAt != null }.minByOrNull { it.dueAt!! } ?: return "Noch nichts geplant"
+        val urgent = items.count { state(it, now) != CareState.LATER }
+        return listOfNotNull(
+            "$urgent bald fällig".takeIf { urgent > 0 }, "${next.title}, ${remaining(next.dueAt!!, now, zone)}",
+        ).joinToString(" · ")
+    }
+
     /** Bald fällig: ab der Erinnerung, mindestens aber eine Woche vorher. */
     fun state(todo: Todo, now: Long): CareState {
         val due = todo.dueAt ?: return CareState.SOON

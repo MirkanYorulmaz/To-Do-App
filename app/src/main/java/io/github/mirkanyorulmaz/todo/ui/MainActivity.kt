@@ -3,6 +3,7 @@
 package io.github.mirkanyorulmaz.todo.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -67,6 +68,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.app
@@ -112,7 +114,7 @@ class MainActivity : ComponentActivity() {
         val done by remember { dao.doneFlow() }.collectAsStateWithLifecycle(emptyList())
         val history by remember { dao.careHistoryFlow() }.collectAsStateWithLifecycle(emptyList())
         val templates by remember { dao.templatesFlow() }.collectAsStateWithLifecycle(emptyList())
-        var tab by rememberSaveable { mutableStateOf(Tab.OPEN) }
+        var tab by rememberSaveable { mutableStateOf(if (intent.getBooleanExtra(SHOW_CARE, false)) Tab.CARE else Tab.OPEN) }
         var day by rememberSaveable { mutableLongStateOf(LocalDate.now().toEpochDay()) }
         var confirmClear by remember { mutableStateOf(false) }
         val snackbar = remember { SnackbarHostState() }
@@ -396,5 +398,13 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Empty(text: String) = Box(Modifier.fillMaxSize().padding(40.dp), contentAlignment = Alignment.Center) {
         Text(text, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+
+    companion object {
+        private const val SHOW_CARE = "care"
+
+        /** Öffnet die App im Bereich „Haus & Auto“. */
+        fun care(context: Context): Intent =
+            Intent(context, MainActivity::class.java).setData("todo://care".toUri()).putExtra(SHOW_CARE, true)
     }
 }

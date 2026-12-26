@@ -13,4 +13,10 @@
     <string name="nothing_open">Nichts offen</string>
     <string name="complete">Erledigen</string>
     <string name="settings">Einstellungen</string>
+    <string name="widget_care">Haus &amp; Auto</string>
+    <string name="widget_care_description">Wartungen schnell eintragen und im Blick behalten, eine bis vier Zeilen hoch</string>
+    <string name="care_none">Noch nichts geplant</string>
+    <string name="care_empty">Mit + die erste Wartung eintragen</string>
+    <string name="add_house">Neue Wartung fürs Haus</string>
+    <string name="add_car">Neue Wartung fürs Auto</string>
 </resources>
