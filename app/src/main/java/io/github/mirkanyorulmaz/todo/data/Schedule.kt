@@ -58,10 +58,35 @@ object Schedule {
         return copy(seriesStart = due, dueAt = occurrences(due, repeat, zone).firstOrNull() ?: due)
     }
 
+    /** Erster Termin nach [start] im Abstand von [rule], ohne Rücksicht auf ein Ende. */
+    fun following(start: Long, rule: RepeatRule, zone: ZoneId): Long =
+        occurrences(start, rule.copy(until = null, count = null), zone).first { it > start }
+
+    /** Serie, nach dem Erledigen, wenn als Nächstes [next] ansteht. */
+    fun advanced(series: Todo, next: Long): Todo = series.copy(
+        dueAt = next, snoozedUntil = null,
+        // Ab Erledigung gezählt gibt es keinen festen Rhythmus, jeder Termin ist ein neuer Anfang.
+        seriesStart = if (series.fromDone) next else series.seriesStart,
+    )
+
+    /** Serie, nachdem das Erledigen von [done] zurückgenommen wurde. */
+    fun rewound(series: Todo, done: Todo): Todo =
+        if (series.fromDone) {
+            series.copy(dueAt = done.dueAt, seriesStart = done.dueAt)
+        } else {
+            series.copy(dueAt = listOfNotNull(series.dueAt, done.dueAt).minOrNull())
+        }
+
     /** Termin nach dem Erledigen, null = Serie ist zu Ende. */
     fun nextDue(todo: Todo, now: Long, zone: ZoneId): Long? {
         val due = todo.dueAt ?: return null
         if (!todo.repeat.repeats) return null
+        if (todo.fromDone) {
+            if (todo.repeat.withinDay) return following(inMinutes(now, 0), todo.repeat, zone)
+            val time = Instant.ofEpochMilli(due).atZone(zone).toLocalTime()
+            val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            return following(millis(today.atTime(time).atZone(zone)), todo.repeat, zone)
+        }
         val after = maxOf(due, now)
         return occurrences(todo.seriesStart ?: due, todo.repeat, zone, from = after).firstOrNull { it > after }
     }

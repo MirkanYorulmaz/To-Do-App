@@ -48,7 +48,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,13 +56,17 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.app
+import io.github.mirkanyorulmaz.todo.data.Area
+import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.Todo
@@ -72,6 +75,9 @@ import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/** Bereiche der Navigationsleiste. */
+private enum class Tab(val label: String) { OPEN("Offen"), CARE("Haus & Auto"), TEMPLATES("Vorlagen"), DONE("Erledigt") }
 
 class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -95,8 +101,9 @@ class MainActivity : ComponentActivity() {
         val dao = app.repo.dao
         val open by remember { dao.openFlow() }.collectAsStateWithLifecycle(null)
         val done by remember { dao.doneFlow() }.collectAsStateWithLifecycle(emptyList())
+        val history by remember { dao.careHistoryFlow() }.collectAsStateWithLifecycle(emptyList())
         val templates by remember { dao.templatesFlow() }.collectAsStateWithLifecycle(emptyList())
-        var tab by rememberSaveable { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableStateOf(Tab.OPEN) }
         var confirmClear by remember { mutableStateOf(false) }
         val snackbar = remember { SnackbarHostState() }
         val scope = rememberCoroutineScope()
@@ -112,9 +119,9 @@ class MainActivity : ComponentActivity() {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(listOf("Offen", "Vorlagen", "Erledigt")[tab]) },
+                    title = { Text(tab.label) },
                     actions = {
-                        if (tab == 2 && done.isNotEmpty()) {
+                        if (tab == Tab.DONE && done.isNotEmpty()) {
                             TextButton(onClick = { confirmClear = true }) { Text("Alle löschen") }
                         }
                         IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
@@ -125,26 +132,43 @@ class MainActivity : ComponentActivity() {
             },
             bottomBar = {
                 NavigationBar {
-                    val icons = listOf(Icons.AutoMirrored.Filled.List, Icons.Default.Star, Icons.Default.CheckCircle)
-                    listOf("Offen", "Vorlagen", "Erledigt").forEachIndexed { i, name ->
+                    Tab.entries.forEach { t ->
                         NavigationBarItem(
-                            selected = tab == i, onClick = { tab = i },
-                            icon = { Icon(icons[i], null) }, label = { Text(name) },
+                            selected = tab == t, onClick = { tab = t },
+                            icon = {
+                                when (t) {
+                                    Tab.OPEN -> Icon(Icons.AutoMirrored.Filled.List, null)
+                                    Tab.CARE -> Icon(painterResource(R.drawable.ic_house), null)
+                                    Tab.TEMPLATES -> Icon(Icons.Default.Star, null)
+                                    Tab.DONE -> Icon(Icons.Default.CheckCircle, null)
+                                }
+                            },
+                            label = { Text(t.label, maxLines = 1) },
                         )
                     }
                 }
             },
             floatingActionButton = {
-                if (tab != 2) {
+                val name = when (tab) {
+                    Tab.OPEN -> "Neues Todo"
+                    Tab.CARE -> "Neue Wartung"
+                    Tab.TEMPLATES -> "Neue Vorlage"
+                    Tab.DONE -> null
+                }
+                if (name != null) {
                     ExtendedFloatingActionButton(
                         onClick = {
                             startActivity(
-                                if (tab == 0) EditorActivity.new(this) else EditorActivity.editTemplate(this),
+                                when (tab) {
+                                    Tab.CARE -> EditorActivity.newCare(this, Area.HOUSE)
+                                    Tab.TEMPLATES -> EditorActivity.editTemplate(this)
+                                    else -> EditorActivity.new(this)
+                                },
                             )
                         },
                         // Der Knopftext selbst ist für Screenreader unsichtbar.
-                        icon = { Icon(Icons.Default.Add, if (tab == 0) "Neues Todo" else "Neue Vorlage") },
-                        text = { Text(if (tab == 0) "Neues Todo" else "Neue Vorlage") },
+                        icon = { Icon(Icons.Default.Add, name) },
+                        text = { Text(name) },
                     )
                 }
             },
@@ -152,9 +176,17 @@ class MainActivity : ComponentActivity() {
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 when (tab) {
-                    0 -> open?.let { OpenList(it, now, scope, snackbar) }
-                    1 -> TemplateList(templates, scope, snackbar)
-                    else -> DoneList(done, now, scope)
+                    Tab.OPEN -> open?.let { all -> OpenList(all.filter { Care.inOpenList(it, now) }, now, scope, snackbar) }
+                    Tab.CARE -> open?.let { all ->
+                        CareScreen(
+                            all.filter { it.area != Area.NONE }, history, now,
+                            onOpen = { startActivity(EditorActivity.edit(this@MainActivity, it.id)) },
+                            onDone = { complete(it, scope, snackbar) },
+                            onAdd = { startActivity(EditorActivity.newCare(this@MainActivity, it)) },
+                        )
+                    }
+                    Tab.TEMPLATES -> TemplateList(templates, scope, snackbar)
+                    Tab.DONE -> DoneList(done, now, scope)
                 }
             }
         }
@@ -163,7 +195,7 @@ class MainActivity : ComponentActivity() {
             AlertDialog(
                 onDismissRequest = { confirmClear = false },
                 title = { Text("Erledigte löschen?") },
-                text = { Text("Alle erledigten Todos werden endgültig entfernt.") },
+                text = { Text("Alle erledigten Todos werden endgültig entfernt. Der Verlauf laufender Wartungen bleibt erhalten.") },
                 confirmButton = {
                     TextButton(onClick = {
                         confirmClear = false
@@ -193,17 +225,19 @@ class MainActivity : ComponentActivity() {
                 groups[name]?.let { group ->
                     header(name)
                     items(group, key = { it.id }) { todo ->
-                        TodoRow(todo, now, Modifier.animateItem()) {
-                            scope.launch {
-                                val doneId = app.repo.complete(todo.id, todo.dueAt) ?: return@launch
-                                snackbar.currentSnackbarData?.dismiss()
-                                val answer = snackbar.showSnackbar("Erledigt", "Rückgängig", duration = SnackbarDuration.Short)
-                                if (answer == SnackbarResult.ActionPerformed) app.repo.reopen(doneId)
-                            }
-                        }
+                        TodoRow(todo, now, Modifier.animateItem()) { complete(todo, scope, snackbar) }
                     }
                 }
             }
+        }
+    }
+
+    private fun complete(todo: Todo, scope: CoroutineScope, snackbar: SnackbarHostState) {
+        scope.launch {
+            val doneId = app.repo.complete(todo.id, todo.dueAt) ?: return@launch
+            snackbar.currentSnackbarData?.dismiss()
+            val answer = snackbar.showSnackbar("Erledigt", "Rückgängig", duration = SnackbarDuration.Short)
+            if (answer == SnackbarResult.ActionPerformed) app.repo.reopen(doneId)
         }
     }
 
@@ -225,6 +259,7 @@ class MainActivity : ComponentActivity() {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(todo.title, style = MaterialTheme.typography.bodyLarge)
                 val info = listOfNotNull(
+                    todo.area.label.takeIf { it.isNotEmpty() },
                     todo.dueAt?.let { Labels.due(it, now, ZoneId.systemDefault()) },
                     Labels.repeat(todo.repeat).takeIf { it.isNotEmpty() },
                     todo.note.takeIf { it.isNotBlank() },

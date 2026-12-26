@@ -52,7 +52,7 @@ class Repo(private val context: Context) {
             dao.upsert(todo.copy(doneAt = now, snoozedUntil = null))
             id
         } else {
-            dao.upsert(todo.copy(dueAt = next, snoozedUntil = null))
+            dao.upsert(Schedule.advanced(todo, next))
             dao.insert(todo.copy(id = 0, doneAt = now, seriesId = id, snoozedUntil = null))
         }
     }
@@ -61,7 +61,7 @@ class Repo(private val context: Context) {
         val done = dao.get(id) ?: return@change
         val series = done.seriesId?.let { dao.get(it) }?.takeIf { it.doneAt == null }
         if (series != null) {
-            dao.upsert(series.copy(dueAt = listOfNotNull(series.dueAt, done.dueAt).minOrNull(), updatedAt = now))
+            dao.upsert(Schedule.rewound(series, done).copy(updatedAt = now))
             dao.delete(id)
         } else {
             // Ohne laufende Serie wird aus dem Einzeltermin ein einfaches Todo.
@@ -78,8 +78,13 @@ class Repo(private val context: Context) {
 
     suspend fun delete(id: Long) = change {
         Reminders.cancel(context, id)
+        // Der Verlauf einer Wartung gehört zu ihr und wäre sonst nicht mehr löschbar.
+        if (dao.get(id)?.area != Area.NONE) dao.deleteHistory(id)
         dao.delete(id)
     }
+
+    /** Offenes ohne die Wartungen, die noch lange nicht anstehen. */
+    suspend fun openList(): List<Todo> = dao.open().filter { Care.inOpenList(it, now) }
 
     suspend fun clearDone() = change { dao.clearDone() }
 

@@ -57,7 +57,7 @@ object Widgets {
         val listIds = manager.getAppWidgetIds(ComponentName(context, ListWidget::class.java))
         if (lineIds.isEmpty() && listIds.isEmpty()) return
 
-        val open = context.app.repo.dao.open()
+        val open = context.app.repo.openList()
         val paint = WidgetPaint(context)
         val templates = context.app.repo.dao.templates().filter { it.inWidget }.take(3)
         lineIds.forEach { id ->
@@ -145,7 +145,7 @@ class ListWidgetService : RemoteViewsService() {
 
         // Läuft auf einem Binder-Thread, Blockieren ist hier vorgesehen.
         override fun onDataSetChanged() {
-            todos = runBlocking { context.app.repo.dao.open() }
+            todos = runBlocking { context.app.repo.openList() }
         }
 
         override fun getCount() = todos.size

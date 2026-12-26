@@ -1,0 +1,129 @@
+package io.github.mirkanyorulmaz.todo
+
+import androidx.test.core.app.ApplicationProvider
+import io.github.mirkanyorulmaz.todo.data.Area
+import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.RepeatRule
+import io.github.mirkanyorulmaz.todo.data.RepeatUnit
+import io.github.mirkanyorulmaz.todo.data.Todo
+import java.time.LocalDate
+import java.time.ZoneId
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Der ganze Schreibweg samt Datenbank. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class RepoTest {
+    private val repo get() = ApplicationProvider.getApplicationContext<App>().repo
+    private val zone = ZoneId.systemDefault()
+    private val hour = 3_600_000L
+    private fun run(block: suspend () -> Unit) = runBlocking { block() }
+    private suspend fun done() = repo.dao.doneFlow().first()
+    private suspend fun history() = repo.dao.careHistoryFlow().first()
+
+    private suspend fun saveCare(title: String = "TÜV", lastDone: LocalDate = LocalDate.now(zone)) = repo.save(
+        Care.blank(Area.CAR, lastDone, zone).copy(title = title),
+    )
+
+    @Before fun seeded() = run { repo.seed() }
+
+    @Test fun examplesAreCreatedOnce() = run {
+        val count = repo.dao.templateCount()
+        assertTrue(count > 0)
+        repo.dao.templates().forEach { repo.deleteTemplate(it.id) }
+        repo.seed()
+        assertEquals(0, repo.dao.templateCount())
+    }
+
+    @Test fun completeAndReopenSingleTodo() = run {
+        repo.save(Todo(title = "Paket"))
+        val todo = repo.dao.open().single()
+        assertEquals(todo.id, repo.complete(todo.id, null))
+        assertTrue(repo.dao.open().isEmpty())
+        repo.reopen(todo.id)
+        assertEquals("Paket", repo.dao.open().single().title)
+    }
+
+    @Test fun doubleTapCompletesOnlyOnce() = run {
+        val due = System.currentTimeMillis() + hour
+        repo.save(Todo(title = "Müll", dueAt = due, repeat = RepeatRule(RepeatUnit.DAYS)))
+        val id = repo.dao.open().single().id
+        assertNotNull(repo.complete(id, due))
+        assertNull(repo.complete(id, due))
+        assertEquals(1, done().size)
+    }
+
+    @Test fun careMovesOnAndKeepsHistory() = run {
+        saveCare(lastDone = LocalDate.now(zone).minusYears(2))
+        val before = repo.dao.open().single()
+        val doneId = repo.complete(before.id, before.dueAt)!!
+        val after = repo.dao.open().single()
+        assertEquals(Care.afterDone(LocalDate.now(zone), before.repeat, zone), after.dueAt)
+        assertEquals(after.dueAt, after.seriesStart)
+        assertEquals(before.id, history().single().seriesId)
+
+        repo.reopen(doneId)
+        assertEquals(before.dueAt, repo.dao.open().single().dueAt)
+        assertTrue(history().isEmpty())
+    }
+
+    @Test fun clearingDoneKeepsCareHistory() = run {
+        saveCare()
+        val care = repo.dao.open().single()
+        repo.complete(care.id, care.dueAt)
+        repo.save(Todo(title = "Paket"))
+        repo.complete(repo.dao.open().single { it.title == "Paket" }.id, null)
+        repo.save(Todo(title = "Einmalig", area = Area.HOUSE))
+        repo.complete(repo.dao.open().single { it.title == "Einmalig" }.id, null)
+        assertEquals(3, done().size)
+
+        repo.clearDone()
+        assertEquals(listOf("TÜV"), done().map { it.title })
+    }
+
+    @Test fun deletingCareRemovesOnlyItsHistory() = run {
+        saveCare("TÜV")
+        saveCare("Inspektion")
+        repo.dao.open().forEach { repo.complete(it.id, it.dueAt) }
+        repo.delete(repo.dao.open().single { it.title == "TÜV" }.id)
+        assertEquals(listOf("Inspektion"), history().map { it.title })
+        assertEquals(listOf("Inspektion"), repo.dao.open().map { it.title })
+    }
+
+    @Test fun deletingSeriesKeepsWhatWasDone() = run {
+        repo.save(Todo(title = "Müll", dueAt = System.currentTimeMillis() + hour, repeat = RepeatRule(RepeatUnit.DAYS)))
+        val todo = repo.dao.open().single()
+        repo.complete(todo.id, todo.dueAt)
+        repo.delete(todo.id)
+        assertEquals(1, done().size)
+        // Ohne laufende Serie wird daraus ein einzelnes Todo.
+        repo.reopen(done().single().id)
+        assertEquals(RepeatRule(), repo.dao.open().single().repeat)
+    }
+
+    @Test fun openListLeavesOutDistantCare() = run {
+        saveCare("Fern")
+        saveCare("Überfällig", LocalDate.now(zone).minusYears(2))
+        repo.save(Todo(title = "Paket"))
+        assertEquals(setOf("Überfällig", "Paket"), repo.openList().map { it.title }.toSet())
+    }
+
+    @Test fun snoozeSurvivesOnlyUntilDone() = run {
+        repo.save(Todo(title = "Tee", dueAt = System.currentTimeMillis() + hour, repeat = RepeatRule(RepeatUnit.DAYS)))
+        val todo = repo.dao.open().single()
+        repo.snooze(todo.id, 10)
+        assertNotNull(repo.dao.get(todo.id)!!.snoozedUntil)
+        repo.complete(todo.id, todo.dueAt)
+        assertNull(repo.dao.get(todo.id)!!.snoozedUntil)
+    }
+}

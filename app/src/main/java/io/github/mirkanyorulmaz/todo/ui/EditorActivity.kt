@@ -13,30 +13,23 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -64,6 +57,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.app
+import io.github.mirkanyorulmaz.todo.data.Area
+import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.QuickTime
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
@@ -73,6 +68,7 @@ import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.TemplateTiming
 import io.github.mirkanyorulmaz.todo.data.Todo
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.launch
@@ -138,19 +134,11 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
-    /** Scrollbarer Teil; die Knöpfe darunter bleiben auch über der Tastatur sichtbar. */
-    @Composable
-    private fun ColumnScope.Fields(content: @Composable ColumnScope.() -> Unit) = Column(
-        Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        content = content,
-    )
-
     @Composable
     private fun ColumnScope.TemplatePicker() {
         val templates by app.repo.dao.templatesFlow().collectAsStateWithLifecycle(emptyList())
         Text("Vorlage verwenden", style = MaterialTheme.typography.titleMedium)
-        Fields {
+        FormFields {
             templates.forEach { t ->
                 Column(Modifier.fillMaxWidth().clickable { choose(t) }.padding(vertical = 10.dp)) {
                     Text(t.name)
@@ -175,9 +163,24 @@ class EditorActivity : ComponentActivity() {
             value = (if (id != 0L) app.repo.dao.get(id) else null)
                 ?: (if (templateId != 0L) app.repo.dao.template(templateId) else null)
                     ?.let { Schedule.fromTemplate(it, now, zone) }
+                ?: intent.getStringExtra(CARE)?.let { Care.blank(Area.valueOf(it), LocalDate.now(zone), zone) }
                 ?: Todo(title = "", dueAt = quick.resolve(now, zone))
         }
-        initial?.let { TodoForm(it, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf)) }
+        initial?.let {
+            if (it.area == Area.NONE) TodoForm(it, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf)) else EditCare(it)
+        }
+    }
+
+    @Composable
+    private fun ColumnScope.EditCare(initial: Todo) {
+        val history by remember { app.repo.dao.careHistoryFlow() }.collectAsStateWithLifecycle(emptyList())
+        CareForm(
+            initial, history.filter { it.seriesId == initial.id && initial.id != 0L }, zone,
+            onCancel = ::finish,
+            onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
+            onDone = { closeAfter("Erledigt") { app.repo.complete(initial.id, initial.dueAt) } },
+            onSave = { closeAfter { app.repo.save(it) } },
+        )
     }
 
     @Composable
@@ -242,7 +245,7 @@ class EditorActivity : ComponentActivity() {
         }
 
         Text(if (initial.id == 0L) "Neues Todo" else "Todo bearbeiten", style = MaterialTheme.typography.titleMedium)
-        Fields {
+        FormFields {
             OutlinedTextField(
                 value = title, onValueChange = { title = it },
                 placeholder = { Text("Was ist zu tun?") },
@@ -325,7 +328,8 @@ class EditorActivity : ComponentActivity() {
             }
         }
 
-        Buttons(
+        FormButtons(
+            onCancel = ::finish,
             canSave = title.text.isNotBlank() && !saving,
             onDelete = if (initial.id == 0L) null else ({ closeAfter("Gelöscht") { app.repo.delete(initial.id) } }),
             onSave = ::save,
@@ -348,7 +352,7 @@ class EditorActivity : ComponentActivity() {
         var saving by remember { mutableStateOf(false) }
 
         Text(if (t.id == 0L) "Neue Vorlage" else "Vorlage bearbeiten", style = MaterialTheme.typography.titleMedium)
-        Fields {
+        FormFields {
             OutlinedTextField(
                 value = t.name, onValueChange = { t = t.copy(name = it) }, singleLine = true,
                 label = { Text("Name der Vorlage") },
@@ -409,7 +413,8 @@ class EditorActivity : ComponentActivity() {
             }
         }
 
-        Buttons(
+        FormButtons(
+            onCancel = ::finish,
             canSave = t.name.isNotBlank() && !saving,
             onDelete = if (initial.id == 0L) null else ({ closeAfter("Vorlage gelöscht") { app.repo.deleteTemplate(initial.id) } }),
             onSave = {
@@ -417,32 +422,6 @@ class EditorActivity : ComponentActivity() {
                 closeAfter { app.repo.saveTemplate(t.copy(name = t.name.trim(), text = t.text.ifBlank { t.name.trim() })) }
             },
         )
-    }
-
-    @Composable
-    private fun Toggle(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-        Row(
-            Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(title)
-                Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Switch(checked, onChange)
-        }
-    }
-
-    @Composable
-    private fun Buttons(canSave: Boolean, onDelete: (() -> Unit)?, onSave: () -> Unit) {
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (onDelete != null) {
-                TextButton(onClick = onDelete) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = ::finish) { Text("Abbrechen") }
-            Button(onClick = onSave, enabled = canSave) { Text("Speichern") }
-        }
     }
 
     companion object {
@@ -453,6 +432,7 @@ class EditorActivity : ComponentActivity() {
         private const val TEMPLATE_ID = "template_id"
         private const val QUICK = "quick"
         private const val VOICE = "voice"
+        private const val CARE = "care"
 
         // Die Daten-URI macht die PendingIntents der Widgets unterscheidbar.
         private fun intent(context: Context, uri: String) =
@@ -460,6 +440,8 @@ class EditorActivity : ComponentActivity() {
 
         fun new(context: Context, quick: QuickTime = QuickTime.NONE): Intent =
             intent(context, "new/${quick.name}").putExtra(QUICK, quick.name)
+
+        fun newCare(context: Context, area: Area): Intent = intent(context, "care/${area.name}").putExtra(CARE, area.name)
 
         /** Öffnet die Eingabe und hört sofort zu. */
         fun speak(context: Context): Intent = intent(context, "speak").putExtra(VOICE, true)

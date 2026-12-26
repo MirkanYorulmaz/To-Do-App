@@ -17,6 +17,8 @@ import androidx.core.content.edit
 import androidx.core.net.toUri
 import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.app
+import io.github.mirkanyorulmaz.todo.data.Area
+import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.Schedule
 import io.github.mirkanyorulmaz.todo.data.Todo
@@ -89,8 +91,12 @@ object Reminders {
             .setAutoCancel(true)
             .setContentIntent(open)
             .addAction(0, "Erledigt", action(context, ReminderReceiver.DONE, todo, 0))
-            .addAction(0, "+10 Min.", action(context, ReminderReceiver.SNOOZE, todo, 10))
-            .addAction(0, "+1 Std.", action(context, ReminderReceiver.SNOOZE, todo, 60))
+            .apply {
+                // Eine Wartung verschiebt man eher um Tage als um Minuten.
+                val delays = if (todo.area == Area.NONE) listOf("+10 Min." to 10, "+1 Std." to 60)
+                else listOf("+1 Tag" to Care.DAY, "+1 Woche" to Care.WEEK)
+                delays.forEach { (name, minutes) -> addAction(0, name, action(context, ReminderReceiver.SNOOZE, todo, minutes)) }
+            }
             .build()
         NotificationManagerCompat.from(context).notify(todo.id.toInt(), notification)
     }

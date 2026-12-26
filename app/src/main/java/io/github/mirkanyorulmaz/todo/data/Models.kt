@@ -23,6 +23,9 @@ data class RepeatRule(
     val withinDay get() = unit == RepeatUnit.MINUTES || unit == RepeatUnit.HOURS
 }
 
+/** Bereich einer Wartung; [NONE] ist ein gewöhnliches Todo. */
+enum class Area(val label: String) { NONE(""), HOUSE("Haus"), CAR("Auto") }
+
 @Entity(tableName = "todos")
 data class Todo(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -40,6 +43,9 @@ data class Todo(
     val doneAt: Long? = null,
     /** Bei erledigten Einzelterminen einer Serie: id der laufenden Serie. */
     val seriesId: Long? = null,
+    val area: Area = Area.NONE,
+    /** true = der nächste Termin zählt ab dem Erledigen statt ab dem festen Termin. */
+    val fromDone: Boolean = false,
 )
 
 enum class TemplateTiming { NONE, IN_MINUTES, AT_TIME }
