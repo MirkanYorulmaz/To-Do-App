@@ -2,6 +2,7 @@ package io.github.mirkanyorulmaz.todo
 
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.CareGroup
 import io.github.mirkanyorulmaz.todo.data.CareState
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -55,11 +56,27 @@ class CareTest {
             assertTrue(idea.title, todo.dueAt!! > now)
             assertTrue(idea.title, todo.repeat.repeats)
             assertTrue(idea.title, todo.area != Area.NONE)
-            assertTrue(idea.title, idea.repeat in Care.intervals)
+            assertTrue(idea.title, idea.title.length <= 50)
             assertTrue(idea.title, idea.leadMinutes in Care.leads)
             assertEquals(idea.title, todo.dueAt, todo.anchored(zone).dueAt)
         }
         assertEquals(setOf(Area.HOUSE, Area.CAR), Care.ideas.map { it.area }.toSet())
+    }
+
+    @Test fun groupsStayManageable() {
+        CareGroup.entries.forEach { group ->
+            val ideas = Care.ideas(group.area, group)
+            assertTrue(group.label, ideas.size in 5..12)
+            assertTrue(group.label, ideas.all { it.area == group.area })
+        }
+        listOf(Area.HOUSE, Area.CAR).forEach { assertTrue(Care.ideas(it, null).size in 5..8) }
+        // Jeder Vorschlag ist über seine Gruppe erreichbar.
+        assertEquals(Care.ideas.toSet(), CareGroup.entries.flatMap { Care.ideas(it.area, it) }.toSet())
+    }
+
+    @Test fun seasonalIdeasKeepTheirMonth() = Care.ideas.filter { it.month != null }.forEach {
+        assertEquals(it.title, 1, it.repeat.interval)
+        assertEquals(it.title, RepeatUnit.YEARS, it.repeat.unit)
     }
 
     @Test fun nextDateFromLastTime() {
