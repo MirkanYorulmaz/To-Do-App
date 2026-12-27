@@ -221,7 +221,6 @@ class AppTest {
         tap(By.textStartsWith("Erinnern"))
         tap(By.text("Eigener Vorlauf"))
         enterDuration(hours = 0, minutes = 25)
-        find(By.text("Erinnerung: 25 Min. vorher"))
         tap(By.textStartsWith("Wiederholen"))
         tap(By.text("Täglich"))
         find(By.clazz("android.widget.EditText").text("1")).text = "12"

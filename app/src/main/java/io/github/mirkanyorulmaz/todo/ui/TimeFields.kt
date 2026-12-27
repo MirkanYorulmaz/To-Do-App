@@ -55,7 +55,7 @@ import java.util.Locale
 
 private val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.GERMAN)
 private val dayTitle = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", Locale.GERMAN)
-private val wheelRow = 44.dp
+private val wheelRow = 40.dp
 
 /** Kalender zum direkten Antippen: zuerst die nächsten vier Wochen, blättern zeigt ganze Monate. */
 @Composable
@@ -109,7 +109,7 @@ private fun PickerDay(
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
-        modifier.height(40.dp).clip(CircleShape).clickable(onClick = onClick).clearAndSetSemantics {
+        modifier.height(38.dp).clip(CircleShape).clickable(onClick = onClick).clearAndSetSemantics {
             contentDescription = day.format(dayTitle)
             selected = isSelected
             onClick {

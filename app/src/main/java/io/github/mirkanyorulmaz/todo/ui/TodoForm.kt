@@ -154,7 +154,7 @@ fun ColumnScope.TodoForm(
     val due = todo.dueAt
     val canRemind = due != null && !todo.repeat.withinDay
     val shown = if (tab == FormTab.REMIND && !canRemind) FormTab.WHEN else tab
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         FormTab.entries.forEach { t ->
             val value = when (t) {
                 FormTab.WHEN -> due?.let { Labels.due(it, now, zone) } ?: "Ohne Zeit"
