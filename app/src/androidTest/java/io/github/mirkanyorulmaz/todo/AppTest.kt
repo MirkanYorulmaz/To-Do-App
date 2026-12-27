@@ -3,6 +3,7 @@ package io.github.mirkanyorulmaz.todo
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Intent
+import android.os.Build
 import android.speech.RecognizerIntent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -62,8 +63,16 @@ class AppTest {
     }
 
     private fun find(selector: BySelector): UiObject2 {
-        val found = device.wait(Until.findObject(selector), 10_000)
-        if (found == null) shot("fehler-${System.currentTimeMillis()}")
+        val found = device.wait(Until.findObject(selector), 5_000) ?: run {
+            // Auf ruhigen Bildschirmen kann der Test einen veralteten Stand der Oberfläche behalten.
+            if (Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache()
+            device.wait(Until.findObject(selector), 5_000)
+        }
+        if (found == null) {
+            val name = "fehler-${System.currentTimeMillis()}"
+            shot(name)
+            device.dumpWindowHierarchy(File(context.getExternalFilesDir(null), "shots/$name.xml"))
+        }
         assertNotNull("Nicht gefunden: $selector", found)
         return found
     }
