@@ -109,5 +109,7 @@ class AgendaTest {
         assertEquals(28, days.size)
         assertEquals(LocalDate.parse("2026-12-21"), days.first())
         assertEquals(LocalDate.parse("2027-01-17"), days.last())
+        // Montags beginnt die Auswahl mit heute.
+        assertEquals(LocalDate.parse("2026-12-28"), Agenda.comingWeeks(LocalDate.parse("2026-12-28")).first())
     }
 }

@@ -104,6 +104,7 @@ fun ColumnScope.TodoForm(
     var todo by remember { mutableStateOf(initial) }
     var quick by remember { mutableStateOf(initialQuick ?: QuickTime.NONE.takeIf { initial.dueAt == null }) }
     var custom by remember { mutableStateOf<Int?>(null) }
+    var dayOpen by remember { mutableStateOf(initial.dueAt == null) }
     var tab by remember { mutableStateOf(FormTab.WHEN) }
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -125,7 +126,15 @@ fun ColumnScope.TodoForm(
     fun setDue(at: Long?, q: QuickTime? = null, minutes: Int? = null) {
         quick = q
         custom = minutes
+        dayOpen = at == null
         todo = todo.copy(dueAt = at, repeat = if (at == null) RepeatRule() else todo.repeat)
+    }
+
+    /** Ohne gewählten Tag gilt immer der nächste, an dem die Uhrzeit noch kommt, auch nach mehrmaligem Drehen. */
+    fun setTime(time: LocalTime) {
+        val open = dayOpen
+        setDue(Schedule.withTime(if (open) null else todo.dueAt, time, System.currentTimeMillis(), zone))
+        dayOpen = open
     }
 
     var started by rememberSaveable { mutableStateOf(false) }
@@ -183,7 +192,7 @@ fun ColumnScope.TodoForm(
                             templates.take(6).forEach { t -> Choice(t.name, false) { onTemplate(t) } }
                         }
                     }
-                    WhenFields(due, quick, custom, now, zone, ::setDue)
+                    WhenFields(due, quick, custom, now, zone, ::setTime, ::setDue)
                 }
                 FormTab.REPEAT -> RepeatTab(todo.repeat, due, now, zone) { rule ->
                     // Eine Wiederholung braucht einen Starttermin.
@@ -313,6 +322,7 @@ private fun QuickTile(title: String, hint: String, selected: Boolean, onClick: (
 @Composable
 private fun WhenFields(
     due: Long?, quick: QuickTime?, custom: Int?, now: Long, zone: ZoneId,
+    setTime: (LocalTime) -> Unit,
     setDue: (at: Long?, q: QuickTime?, minutes: Int?) -> Unit,
 ) {
     var typeTime by remember { mutableStateOf(false) }
@@ -330,9 +340,8 @@ private fun WhenFields(
     DayPicker(due?.let { at.toLocalDate() }, today) {
         setDue(Schedule.withDate(due, it, System.currentTimeMillis(), zone), null, null)
     }
-    fun setTime(time: LocalTime) = setDue(Schedule.withTime(due, time, System.currentTimeMillis(), zone), null, null)
     Box(Modifier.fillMaxWidth()) {
-        TimeWheels(at.toLocalTime(), Modifier.align(Alignment.Center).alpha(if (due == null) 0.5f else 1f), ::setTime)
+        TimeWheels(at.toLocalTime(), Modifier.align(Alignment.Center).alpha(if (due == null) 0.5f else 1f), setTime)
         TextButton(onClick = { typeTime = true }, modifier = Modifier.align(Alignment.CenterEnd)) { Text("Eintippen") }
     }
     if (due != null && due < now) {

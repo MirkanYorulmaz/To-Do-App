@@ -6,6 +6,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.temporal.ChronoUnit
 import java.time.temporal.TemporalAdjusters
 
 /** Reine Zeitlogik ohne Android-Abhängigkeiten, damit sie sich direkt testen lässt. */
@@ -174,8 +175,10 @@ object Schedule {
     /** Termin nach Wahl einer Uhrzeit; ohne bisherigen Tag der nächste, an dem sie noch kommt. */
     fun withTime(due: Long?, time: LocalTime, now: Long, zone: ZoneId): Long {
         val day = Instant.ofEpochMilli(due ?: now).atZone(zone).toLocalDate()
-        val at = millis(day.atTime(time).atZone(zone))
-        return if (due == null && at <= now) millis(day.plusDays(1).atTime(time).atZone(zone)) else at
+        // Erinnert wird zur vollen Minute, auch wenn die Vorgabe von der aktuellen Uhrzeit stammt.
+        val minute = time.truncatedTo(ChronoUnit.MINUTES)
+        val at = millis(day.atTime(minute).atZone(zone))
+        return if (due == null && at <= now) millis(day.plusDays(1).atTime(minute).atZone(zone)) else at
     }
 
     /** Letzter Moment des Tages, damit eine Serie den gewählten Endtag noch enthält. */

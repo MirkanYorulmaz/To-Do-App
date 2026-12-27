@@ -182,12 +182,11 @@ class AppTest {
         assertEquals(RepeatRule(RepeatUnit.DAYS, count = 5), saved.repeat)
         assertEquals(30, saved.leadMinutes)
 
-        // Wischen am Rad rastet auf einer vollen Stunde ein und lässt die Minuten stehen.
+        // Wischen am Rad ändert nur die Stunde und gilt auch, wenn sofort gespeichert wird.
         tap(By.text("Zimmerschränke befestigen"))
+        val saveButton = find(By.text("Speichern"))
         find(By.desc("Stunde")).swipe(Direction.UP, 0.5f)
-        Thread.sleep(1500)
-        shot("17-uhrzeit-gewischt")
-        tap(By.text("Speichern"))
+        saveButton.click()
         until("verschoben") { open().single().dueAt != saved.dueAt }
         val moved = Instant.ofEpochMilli(open().single().dueAt!!).atZone(zone)
         assertEquals(day.plusDays(1), moved.toLocalDate())
@@ -197,8 +196,54 @@ class AppTest {
         tap(By.text("Zimmerschränke befestigen"))
         tap(By.desc("Löschen"))
         find(By.text("Todo löschen?"))
+        tap(By.text("Abbrechen"))
+        find(By.text("Todo bearbeiten"))
+        assertEquals(1, open().size)
+        tap(By.desc("Löschen"))
         tap(By.text("Löschen"))
         until("gelöscht") { open().isEmpty() }
+    }
+
+    /** Ende an einem Datum, danach „Ohne Zeit“: Wiederholung und Ende verschwinden mit dem Termin. */
+    @Test fun endDateAndBackToNote() {
+        val zone = ZoneId.systemDefault()
+        val day = LocalDate.now(zone).plusDays(2)
+        val due = day.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        runBlocking { repo.save(Todo(title = "Tabletten nehmen", dueAt = due, repeat = RepeatRule(RepeatUnit.DAYS))) }
+        start(MainActivity::class.java)
+        tap(By.text("Tabletten nehmen"))
+        tap(By.textStartsWith("Wiederholen"))
+        tap(By.text("An Datum"))
+        find(By.textStartsWith("Am "))
+        shot("18-endet-an-datum")
+        tap(By.text("Speichern"))
+        until("Ende gesetzt") { open().single().repeat.until != null }
+        assertEquals(RepeatRule(RepeatUnit.DAYS, until = Schedule.endOf(day.plusMonths(1), zone)), open().single().repeat)
+
+        // Schließen verwirft Änderungen.
+        tap(By.text("Tabletten nehmen"))
+        tap(By.textStartsWith("Ohne Zeit"))
+        tap(By.desc("Abbrechen"))
+        find(By.desc("Neues Todo"))
+        assertEquals(due, open().single().dueAt)
+
+        tap(By.text("Tabletten nehmen"))
+        tap(By.textStartsWith("Ohne Zeit"))
+        tap(By.text("Speichern"))
+        until("ohne Termin") { open().single().dueAt == null }
+        assertEquals(RepeatRule(), open().single().repeat)
+    }
+
+    /** Vorlagen stehen nur bei leerer Eingabe bereit und füllen den Text vor. */
+    @Test fun templateFromForm() {
+        start(MainActivity::class.java)
+        tap(By.desc("Neues Todo"))
+        tap(By.text("Einkaufen"))
+        find(By.clazz("android.widget.EditText").textStartsWith("Einkaufen:")).text = "Einkaufen: Milch"
+        assertTrue(!device.hasObject(By.text("Einkaufen")))
+        tap(By.text("Speichern"))
+        until("gespeichert") { open().singleOrNull()?.title == "Einkaufen: Milch" }
+        assertEquals(null, open().single().dueAt)
     }
 
     /** Füllt Tage, Stunden und Minuten; die drei Felder sind schmaler als das Textfeld darüber. */

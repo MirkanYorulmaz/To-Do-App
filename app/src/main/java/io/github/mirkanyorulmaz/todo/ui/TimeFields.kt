@@ -31,7 +31,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -160,9 +162,16 @@ private fun Wheel(value: Int, count: Int, name: String, unit: String, onPick: (I
     val centered by remember(state, half) {
         derivedStateOf { state.firstVisibleItemIndex + if (state.firstVisibleItemScrollOffset > half) 1 else 0 }
     }
-    // Von außen gesetzt, z. B. über eine Schnellzeit.
-    LaunchedEffect(value) { if (centered != value) state.scrollToItem(value) }
-    LaunchedEffect(state.isScrollInProgress) { if (!state.isScrollInProgress && centered != value) onPick(centered) }
+    val current by rememberUpdatedState(value)
+    val pick by rememberUpdatedState(onPick)
+    // Schon während der Drehung übernehmen, damit sofortiges Speichern die sichtbare Zahl sichert.
+    LaunchedEffect(state) {
+        snapshotFlow { centered }.collect { if (state.isScrollInProgress && it != current) pick(it) }
+    }
+    // Von außen gesetzt (z. B. Schnellzeit) oder nicht angenommen (Stunde fehlt bei der Zeitumstellung).
+    LaunchedEffect(value, state.isScrollInProgress) {
+        if (!state.isScrollInProgress && centered != value) state.scrollToItem(value)
+    }
     LazyColumn(
         state = state, flingBehavior = rememberSnapFlingBehavior(state),
         contentPadding = PaddingValues(vertical = wheelRow),

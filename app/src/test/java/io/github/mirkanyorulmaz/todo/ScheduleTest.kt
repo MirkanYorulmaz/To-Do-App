@@ -8,6 +8,7 @@ import io.github.mirkanyorulmaz.todo.data.RepeatUnit.HOURS
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit.MINUTES
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit.MONTHS
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit.WEEKS
+import io.github.mirkanyorulmaz.todo.data.RepeatUnit.YEARS
 import io.github.mirkanyorulmaz.todo.data.Schedule
 import io.github.mirkanyorulmaz.todo.data.Schedule.anchored
 import io.github.mirkanyorulmaz.todo.data.Template
@@ -209,14 +210,40 @@ class ScheduleTest {
         assertNull(Labels.next(start, RepeatRule(DAYS, until = t("2026-12-29T23:59")), zone))
     }
 
-    @Test fun unitMatchesNumber() {
-        assertEquals("Tag", Labels.unit(RepeatRule(DAYS)))
-        assertEquals("Wochen", Labels.unit(RepeatRule(WEEKS, 2)))
-    }
-
     @Test fun seriesIncludesItsLastDay() {
         val until = Schedule.endOf(LocalDate.parse("2026-12-31"), zone)
         assertEquals("2026-12-31T23:59:59.999", s(until))
         assertEquals(2, Schedule.occurrences(t("2026-12-30T09:00"), RepeatRule(DAYS, until = until), zone).count())
+    }
+
+    @Test fun pickedTimeHasNoSeconds() {
+        val now = t("2026-12-25T10:00")
+        assertEquals("2026-12-25T17:23", s(Schedule.withTime(null, LocalTime.of(17, 23, 41, 5), now, zone)))
+        assertEquals("2026-12-27T07:03", s(Schedule.withTime(t("2026-12-27T14:37"), LocalTime.of(7, 3, 59), now, zone)))
+    }
+
+    /** Am 28.03.2027 springt die Uhr von 2 auf 3 Uhr. */
+    @Test fun missingHourMovesForward() = assertEquals(
+        "2027-03-28T03:30", s(Schedule.withTime(t("2027-03-28T09:00"), LocalTime.of(2, 30), t("2026-12-25T10:00"), zone)),
+    )
+
+    @Test fun onlyFixedQuickTimesAreRecognisedLater() = assertEquals(
+        listOf(QuickTime.NONE, QuickTime.EVENING, QuickTime.TOMORROW, QuickTime.NEXT_WEEK), QuickTime.entries.filter { it.fixed },
+    )
+
+    @Test fun nextDatesForLongAndShortSeries() {
+        val start = t("2026-01-31T08:00")
+        assertEquals("Termine: Sa 31. Jan., Sa 28. Feb., Di 31. März", Labels.next(start, RepeatRule(MONTHS, count = 3), zone))
+        assertEquals("Termine: 31. Jan. 2026, 31. Jan. 2028", Labels.next(start, RepeatRule(YEARS, 2, count = 2), zone))
+        assertEquals("Termine: 08:00, 08:30", Labels.next(start, RepeatRule(MINUTES, 30, count = 2), zone))
+        assertEquals("Termine: Sa 31. Jan.", Labels.next(start, RepeatRule(DAYS, until = Schedule.endOf(LocalDate.parse("2026-01-31"), zone)), zone))
+        // Größter einstellbarer Abstand
+        assertEquals("Termine: 31. Jan. 2026, 31. Jan. 3025", Labels.next(start, RepeatRule(YEARS, 999, count = 2), zone))
+    }
+
+    @Test fun everyUnitHasSingularAndPlural() {
+        val units = listOf(MINUTES, HOURS, DAYS, WEEKS, MONTHS, YEARS)
+        assertEquals(listOf("Minute", "Stunde", "Tag", "Woche", "Monat", "Jahr"), units.map { Labels.unit(RepeatRule(it)) })
+        assertEquals(listOf("Minuten", "Stunden", "Tage", "Wochen", "Monate", "Jahre"), units.map { Labels.unit(RepeatRule(it, 3)) })
     }
 }
