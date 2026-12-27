@@ -2,6 +2,7 @@ package io.github.mirkanyorulmaz.todo
 
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.CareGroup
 import io.github.mirkanyorulmaz.todo.data.CareState
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -55,11 +56,49 @@ class CareTest {
             assertTrue(idea.title, todo.dueAt!! > now)
             assertTrue(idea.title, todo.repeat.repeats)
             assertTrue(idea.title, todo.area != Area.NONE)
-            assertTrue(idea.title, idea.repeat in Care.intervals)
+            assertTrue(idea.title, idea.title.length <= 50)
             assertTrue(idea.title, idea.leadMinutes in Care.leads)
             assertEquals(idea.title, todo.dueAt, todo.anchored(zone).dueAt)
         }
         assertEquals(setOf(Area.HOUSE, Area.CAR), Care.ideas.map { it.area }.toSet())
+    }
+
+    @Test fun groupsStayManageable() {
+        CareGroup.entries.forEach { group ->
+            val ideas = Care.ideas(group.area, group)
+            assertTrue(group.label, ideas.size in 5..12)
+            assertTrue(group.label, ideas.all { it.area == group.area })
+        }
+        listOf(Area.HOUSE, Area.CAR).forEach { assertTrue(Care.ideas(it, null).size in 5..8) }
+        // Jeder Vorschlag ist über seine Gruppe erreichbar.
+        assertEquals(Care.ideas.toSet(), CareGroup.entries.flatMap { Care.ideas(it.area, it) }.toSet())
+    }
+
+    @Test fun oftenUsedIdeasComeFirst() {
+        val fixed = Care.ideas(Area.CAR, null)
+        assertEquals(fixed, Care.ideas(Area.CAR, null, mapOf("Rauchmelder prüfen" to 9, "Unbekannt" to 5)))
+        val own = Care.ideas(Area.CAR, null, mapOf("Auto waschen" to 1, "Profiltiefe messen" to 4, "Reifendruck prüfen" to 2)).map { it.title }
+        assertEquals(listOf("Profiltiefe messen", "Reifendruck prüfen", "Auto waschen"), own.take(3))
+        assertEquals(own.distinct(), own)
+        assertEquals(8, own.size)
+        // Viel Genutztes verdrängt die feste Auswahl, die Liste wächst aber nicht.
+        assertEquals(8, Care.ideas(Area.HOUSE, null, Care.ideas.associate { it.title to 1 }).size)
+        // Die Gruppen selbst bleiben in fester Reihenfolge.
+        val tires = Care.ideas(Area.CAR, CareGroup.TIRES)
+        assertEquals(tires, Care.ideas(Area.CAR, CareGroup.TIRES, mapOf("Reifenalter prüfen" to 9)))
+    }
+
+    @Test fun ideaIsRecognisedFromTheSavedCare() {
+        fun of(title: String, area: Area) = Care.ideaOf(Todo(title = title, area = area))?.title
+        Care.ideas.forEach { assertEquals(it.title, of(it.title, it.area)) }
+        assertEquals("TÜV (HU)", of("TÜV (HU) Golf", Area.CAR))
+        assertNull(of("TÜV (HU)", Area.HOUSE))
+        assertNull(of("Etwas Eigenes", Area.CAR))
+    }
+
+    @Test fun seasonalIdeasKeepTheirMonth() = Care.ideas.filter { it.month != null }.forEach {
+        assertEquals(it.title, 1, it.repeat.interval)
+        assertEquals(it.title, RepeatUnit.YEARS, it.repeat.unit)
     }
 
     @Test fun nextDateFromLastTime() {

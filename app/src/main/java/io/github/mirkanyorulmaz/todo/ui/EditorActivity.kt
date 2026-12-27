@@ -180,7 +180,14 @@ class EditorActivity : ComponentActivity() {
             onCancel = ::finish,
             onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
             onDone = { closeAfter("Erledigt") { app.repo.complete(initial.id, initial.dueAt) } },
-            onSave = { closeAfter { app.repo.save(it) } },
+            uses = remember { app.settings.ideaUses() },
+            onSave = {
+                closeAfter {
+                    app.repo.save(it)
+                    // Nur Eingetragenes zählt, nicht jedes Antippen beim Stöbern.
+                    if (it.id == 0L) Care.ideaOf(it)?.let(app.settings::countIdea)
+                }
+            },
         )
     }
 

@@ -42,6 +42,13 @@ class Settings(context: Context) {
     private val state = MutableStateFlow(Look.of(prefs.getString("color", null), prefs.getString("mode", null)))
     val look: StateFlow<Look> = state.asStateFlow()
 
+    private val ideaPrefs = context.getSharedPreferences("idea_uses", Context.MODE_PRIVATE)
+
+    /** Wie oft ein Vorschlag auf diesem Handy eingetragen wurde, nach Titel. */
+    fun ideaUses(): Map<String, Int> = ideaPrefs.all.mapNotNull { (title, n) -> (n as? Int)?.let { title to it } }.toMap()
+
+    fun countIdea(idea: CareIdea) = ideaPrefs.edit { putInt(idea.title, ideaPrefs.getInt(idea.title, 0) + 1) }
+
     fun setLook(look: Look) {
         prefs.edit {
             putString("color", look.color.name)

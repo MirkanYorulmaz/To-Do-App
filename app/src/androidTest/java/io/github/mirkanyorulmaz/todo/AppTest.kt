@@ -242,6 +242,19 @@ class AppTest {
         find(By.text("Heizung entlüften"))
         tap(By.desc("Neue Wartung"))
         tap(By.text("Auto"))
+        tap(By.text("Reifen"))
+        tap(By.text("Profiltiefe messen"))
+        shot("26-vorschlaege-gruppe")
+        val uses = { title: String -> context.app.settings.ideaUses()[title] ?: 0 }
+        val before = uses("Profiltiefe messen")
+        tap(By.text("Speichern"))
+        until("gezählt") { uses("Profiltiefe messen") == before + 1 }
+
+        // Eingetragenes steht beim nächsten Mal unter „Beliebt“.
+        tap(By.desc("Neue Wartung"))
+        tap(By.text("Auto"))
+        find(By.text("Profiltiefe messen"))
+        shot("27-beliebt-nach-nutzung")
         tap(By.text("TÜV (HU)"))
         shot("20-neue-wartung")
         tap(By.text("Speichern"))

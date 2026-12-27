@@ -1,7 +1,11 @@
 package io.github.mirkanyorulmaz.todo.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
@@ -17,8 +21,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.CareGroup
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -33,6 +39,7 @@ fun ColumnScope.CareForm(
     initial: Todo,
     history: List<Todo>,
     zone: ZoneId,
+    uses: Map<String, Int>,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
     onDone: () -> Unit,
@@ -44,6 +51,7 @@ fun ColumnScope.CareForm(
     // Solange kein Tag gewählt ist, folgt der Termin dem Abstand.
     var datePicked by remember { mutableStateOf(!isNew) }
     var custom by remember { mutableStateOf(initial.repeat !in Care.intervals) }
+    var group by remember { mutableStateOf<CareGroup?>(null) }
     var pickDue by remember { mutableStateOf(false) }
     var pickLast by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -58,17 +66,28 @@ fun ColumnScope.CareForm(
     Text(if (isNew) "Neue Wartung" else "Wartung bearbeiten", style = MaterialTheme.typography.titleMedium)
     FormFields {
         ChipRow {
-            listOf(Area.HOUSE, Area.CAR).forEach { a -> Choice(a.label, todo.area == a) { todo = todo.copy(area = a) } }
+            listOf(Area.HOUSE, Area.CAR).forEach { a -> Choice(a.label, todo.area == a) {
+                    todo = todo.copy(area = a)
+                    group = null
+                }
+            }
         }
         if (isNew) {
             SectionLabel("Vorschläge")
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Choice("Beliebt", group == null) { group = null }
+                CareGroup.entries.filter { it.area == todo.area }.forEach { g -> Choice(g.label, group == g) { group = g } }
+            }
             ChipRow {
-                Care.ideas.filter { it.area == todo.area }.forEach { idea ->
+                Care.ideas(todo.area, group, uses).forEach { idea ->
                     Choice(idea.title, todo.title == idea.title) {
                         todo = Care.fromIdea(idea, LocalDate.now(zone), zone).copy(note = todo.note)
                         // Ein jahreszeitlicher Termin ist schon passend gewählt.
                         datePicked = idea.month != null
-                        custom = false
+                        custom = idea.repeat !in Care.intervals
                     }
                 }
             }
