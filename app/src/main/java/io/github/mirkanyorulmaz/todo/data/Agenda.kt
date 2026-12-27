@@ -25,6 +25,12 @@ object Agenda {
         return generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }.toList()
     }
 
+    /** Vier ganze Wochen ab der laufenden, für die Terminwahl. */
+    fun comingWeeks(today: LocalDate): List<LocalDate> {
+        val start = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+        return List(28) { start.plusDays(it.toLong()) }
+    }
+
     /** Einträge von [first] bis [last], je Tag nach Uhrzeit; Tage ohne Einträge fehlen. */
     fun between(first: LocalDate, last: LocalDate, open: List<Todo>, done: List<Todo>, zone: ZoneId): Map<LocalDate, List<AgendaItem>> {
         val items = open.flatMap { upcoming(it, first, last, zone) } +

@@ -1,16 +1,12 @@
 package io.github.mirkanyorulmaz.todo.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -22,10 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -33,29 +26,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.app
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
@@ -67,7 +49,6 @@ import io.github.mirkanyorulmaz.todo.data.Schedule
 import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.TemplateTiming
 import io.github.mirkanyorulmaz.todo.data.Todo
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -168,8 +149,19 @@ class EditorActivity : ComponentActivity() {
                 ?: Todo(title = "", dueAt = day?.let { Schedule.withDate(null, it, now, zone) } ?: quick.resolve(now, zone))
         }
         initial?.let {
-            if (it.area == Area.NONE) TodoForm(it, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf)) else EditCare(it)
+            if (it.area == Area.NONE) NormalTodo(it) else EditCare(it)
         }
+    }
+
+    @Composable
+    private fun ColumnScope.NormalTodo(initial: Todo) {
+        val templates by app.repo.dao.templatesFlow().collectAsStateWithLifecycle(emptyList())
+        TodoForm(
+            initial, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf), intent.getBooleanExtra(VOICE, false), templates, zone,
+            onTemplate = ::choose, onCancel = ::finish,
+            onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
+            onSave = { closeAfter { app.repo.save(it) } },
+        )
     }
 
     @Composable
@@ -188,159 +180,6 @@ class EditorActivity : ComponentActivity() {
                     if (it.id == 0L) Care.ideaOf(it)?.let(app.settings::countIdea)
                 }
             },
-        )
-    }
-
-    @Composable
-    private fun ColumnScope.TodoForm(initial: Todo, initialQuick: QuickTime?) {
-        val now = remember { System.currentTimeMillis() }
-        var title by remember { mutableStateOf(TextFieldValue(initial.title, TextRange(initial.title.length))) }
-        var todo by remember { mutableStateOf(initial) }
-        var quick by remember { mutableStateOf(initialQuick ?: QuickTime.NONE.takeIf { initial.dueAt == null }) }
-        var custom by remember { mutableStateOf<Int?>(null) }
-        var details by remember { mutableStateOf(initial.id != 0L || initial.repeat.repeats) }
-        var pickDate by remember { mutableStateOf(false) }
-        var pickTime by remember { mutableStateOf(false) }
-        var saving by remember { mutableStateOf(false) }
-        val focus = remember { FocusRequester() }
-        val focusManager = LocalFocusManager.current
-        val templates by app.repo.dao.templatesFlow().collectAsStateWithLifecycle(emptyList())
-
-        fun save() {
-            if (title.text.isBlank() || saving) return
-            saving = true
-            closeAfter { app.repo.save(todo.copy(title = title.text.trim(), note = todo.note.trim())) }
-        }
-
-        /** [q] und [minutes] markieren, womit der Termin gewählt wurde. */
-        fun setDue(at: Long?, q: QuickTime? = null, minutes: Int? = null) {
-            quick = q
-            custom = minutes
-            todo = todo.copy(dueAt = at, repeat = if (at == null) RepeatRule() else todo.repeat)
-        }
-
-        val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (spoken.isNullOrBlank()) {
-                // Abgebrochen: einfach tippen.
-                focus.requestFocus()
-            } else {
-                // An vorhandenen Text anhängen, z. B. an „Einkaufen: “ aus einer Vorlage.
-                val text = if (title.text.isBlank()) spoken.replaceFirstChar { it.uppercase() } else "${title.text.trimEnd()} $spoken"
-                title = TextFieldValue(text, TextRange(text.length))
-            }
-        }
-
-        // Nutzt die Spracherkennung des Handys, die App selbst braucht keinen Mikrofonzugriff.
-        fun dictate() {
-            try {
-                speech.launch(
-                    Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Was ist zu tun?"),
-                )
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(applicationContext, "Auf diesem Handy ist keine Spracherkennung installiert", Toast.LENGTH_LONG).show()
-                focus.requestFocus()
-            }
-        }
-
-        var started by rememberSaveable { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            if (started) return@LaunchedEffect
-            started = true
-            if (intent.getBooleanExtra(VOICE, false)) dictate() else if (initial.id == 0L) focus.requestFocus()
-        }
-
-        Text(if (initial.id == 0L) "Neues Todo" else "Todo bearbeiten", style = MaterialTheme.typography.titleMedium)
-        FormFields {
-            OutlinedTextField(
-                value = title, onValueChange = { title = it },
-                placeholder = { Text("Was ist zu tun?") },
-                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { save() }),
-                trailingIcon = {
-                    IconButton(onClick = ::dictate) { Icon(painterResource(R.drawable.ic_mic), "Todo einsprechen") }
-                },
-                maxLines = 4,
-                modifier = Modifier.fillMaxWidth().focusRequester(focus),
-            )
-
-            SectionLabel("Wann")
-            ChipRow {
-                QuickTime.entries.forEach { q ->
-                    Choice(Labels.quick(q, now, zone), quick == q) {
-                        setDue(q.resolve(System.currentTimeMillis(), zone), q)
-                    }
-                }
-                DurationChoice(
-                    title = "In welcher Zeit?", empty = "Eigene Dauer …",
-                    label = { "In ${Labels.duration(it)}" }, value = custom,
-                ) { setDue(Schedule.inMinutes(System.currentTimeMillis(), it), minutes = it) }
-                if (!details) {
-                    Choice("Wiederholen, erinnern …", false) {
-                        // Tastatur weg, damit die Einstellungen Platz haben.
-                        focusManager.clearFocus()
-                        details = true
-                        if (todo.dueAt == null) {
-                            setDue(QuickTime.HOUR_1.resolve(System.currentTimeMillis(), zone), QuickTime.HOUR_1)
-                        }
-                    }
-                }
-            }
-            val due = todo.dueAt
-            ChipRow {
-                OutlinedButton(onClick = { pickDate = true }) {
-                    Text(if (due == null) "Datum wählen" else "Datum: ${Labels.day(due, now, zone)}")
-                }
-                OutlinedButton(onClick = { pickTime = true }) {
-                    Text(if (due == null) "Uhrzeit wählen" else "Uhrzeit: ${Labels.time(due, zone)}")
-                }
-            }
-            if (due != null && due < now) {
-                Text(
-                    "Dieser Termin liegt in der Vergangenheit.",
-                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                )
-            }
-            val shown = Instant.ofEpochMilli(due ?: now).atZone(zone)
-            if (pickDate) DateDialog(shown.toLocalDate(), { pickDate = false }) {
-                setDue(Schedule.withDate(due, it, System.currentTimeMillis(), zone))
-                pickDate = false
-            }
-            if (pickTime) TimeDialog(shown.toLocalTime(), { pickTime = false }) {
-                setDue(Schedule.withTime(due, it, System.currentTimeMillis(), zone))
-                pickTime = false
-            }
-
-            if (details) {
-                RepeatFields(todo.repeat, forTemplate = false, zone) { rule ->
-                    // Eine Wiederholung braucht einen Starttermin.
-                    if (todo.dueAt == null) {
-                        setDue(QuickTime.HOUR_1.resolve(System.currentTimeMillis(), zone), QuickTime.HOUR_1)
-                    }
-                    todo = todo.copy(repeat = rule)
-                }
-                if (todo.dueAt != null && !todo.repeat.withinDay) {
-                    LeadFields(todo.leadMinutes) { todo = todo.copy(leadMinutes = it) }
-                }
-                SectionLabel("Notiz")
-                OutlinedTextField(
-                    value = todo.note, onValueChange = { todo = todo.copy(note = it) },
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            } else if (initial.title.isEmpty() && templates.isNotEmpty()) {
-                SectionLabel("Oder aus Vorlage")
-                ChipRow { templates.take(6).forEach { t -> Choice(t.name, false) { choose(t) } } }
-            }
-        }
-
-        FormButtons(
-            onCancel = ::finish,
-            canSave = title.text.isNotBlank() && !saving,
-            onDelete = if (initial.id == 0L) null else ({ closeAfter("Gelöscht") { app.repo.delete(initial.id) } }),
-            onSave = ::save,
         )
     }
 
@@ -402,7 +241,7 @@ class EditorActivity : ComponentActivity() {
                 }
                 TemplateTiming.AT_TIME -> {
                     OutlinedButton(onClick = { pickTime = true }) { Text("${Labels.time(t.minutes)} Uhr") }
-                    RepeatFields(t.repeat, forTemplate = true, zone) { t = t.copy(repeat = it) }
+                    RepeatFields(t.repeat) { t = t.copy(repeat = it) }
                     if (t.repeat.unit == RepeatUnit.MONTHS) {
                         Stepper(t.dayOfMonth, 1..31, "am ${t.dayOfMonth}. des Monats") { t = t.copy(dayOfMonth = it) }
                     }

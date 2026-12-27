@@ -54,7 +54,6 @@ import io.github.mirkanyorulmaz.todo.data.RepeatUnit
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZoneId
 import java.time.ZoneOffset
 
 @Composable
@@ -107,10 +106,11 @@ fun Toggle(title: String, hint: String, checked: Boolean, onChange: (Boolean) ->
 
 /** Zahl per Knopf ändern oder direkt eintippen. */
 @Composable
-fun Stepper(value: Int, range: IntRange, label: String, onChange: (Int) -> Unit) {
+fun Stepper(value: Int, range: IntRange, label: String, prefix: String? = null, onChange: (Int) -> Unit) {
     var text by remember { mutableStateOf("$value") }
     LaunchedEffect(value) { if (text.toIntOrNull() != value) text = "$value" }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        prefix?.let { Text(it) }
         FilledTonalIconButton(
             onClick = { onChange(value - 1) }, enabled = value > range.first,
             modifier = Modifier.semantics { contentDescription = "Weniger" },
@@ -143,22 +143,19 @@ private val unitNames = mapOf(
     RepeatUnit.DAYS to "Täglich",
     RepeatUnit.WEEKS to "Wöchentlich",
     RepeatUnit.MONTHS to "Monatlich",
-    RepeatUnit.YEARS to "Jährlich",
 )
 
-/** Häufigkeit, Abstand, Wochentage und (für Todos) das Ende der Wiederholung. */
+/** Häufigkeit, Abstand und Wochentage einer Vorlage. */
 @Composable
-fun RepeatFields(rule: RepeatRule, forTemplate: Boolean, zone: ZoneId, onChange: (RepeatRule) -> Unit) {
-    var pickEnd by remember { mutableStateOf(false) }
-
+fun RepeatFields(rule: RepeatRule, onChange: (RepeatRule) -> Unit) {
     SectionLabel("Wiederholen")
     ChipRow {
-        unitNames.filterKeys { !forTemplate || it != RepeatUnit.YEARS }.forEach { (unit, name) ->
+        unitNames.forEach { (unit, name) ->
             Choice(name, rule.unit == unit) {
                 if (unit != rule.unit) {
                     // Jede Minute will kaum jemand, deshalb ein ruhigerer Startwert.
                     val interval = if (unit == RepeatUnit.MINUTES) 30 else 1
-                    onChange(RepeatRule(unit, interval, until = rule.until, count = rule.count))
+                    onChange(RepeatRule(unit, interval))
                 }
             }
         }
@@ -172,28 +169,6 @@ fun RepeatFields(rule: RepeatRule, forTemplate: Boolean, zone: ZoneId, onChange:
             Labels.days.forEachIndexed { i, name ->
                 Choice(name, rule.weekdays and (1 shl i) != 0) { onChange(rule.copy(weekdays = rule.weekdays xor (1 shl i))) }
             }
-        }
-    }
-
-    if (!forTemplate) {
-        SectionLabel("Endet")
-        ChipRow {
-            Choice("Nie", rule.until == null && rule.count == null) { onChange(rule.copy(until = null, count = null)) }
-            Choice(
-                rule.until?.let { "Am ${Labels.day(it, System.currentTimeMillis(), zone)}" } ?: "An Datum",
-                rule.until != null,
-            ) { pickEnd = true }
-            Choice("Nach Anzahl", rule.count != null) { onChange(rule.copy(until = null, count = rule.count ?: 5)) }
-        }
-        rule.count?.let { n -> Stepper(n, 1..999, "$n-mal") { onChange(rule.copy(count = it)) } }
-    }
-    if (pickEnd) {
-        val initial = rule.until?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() } ?: LocalDate.now(zone).plusMonths(1)
-        DateDialog(initial, onDismiss = { pickEnd = false }) { day ->
-            // Bis zum Ende des gewählten Tages.
-            val end = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1
-            onChange(rule.copy(until = end, count = null))
-            pickEnd = false
         }
     }
 }
@@ -245,7 +220,7 @@ private fun DurationDialog(title: String, initial: Int, onDismiss: () -> Unit, o
 }
 
 @Composable
-private fun NumberField(unit: String, value: String, modifier: Modifier, onChange: (String) -> Unit) = OutlinedTextField(
+internal fun NumberField(unit: String, value: String, modifier: Modifier, onChange: (String) -> Unit) = OutlinedTextField(
     value = value,
     onValueChange = { input -> onChange(input.filter { it in '0'..'9' }.take(3)) },
     label = { Text(unit) },
@@ -271,9 +246,9 @@ fun DateDialog(initial: LocalDate, onDismiss: () -> Unit, onPick: (LocalDate) ->
 }
 
 @Composable
-fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, onPick: (LocalTime) -> Unit) {
+fun TimeDialog(initial: LocalTime, onDismiss: () -> Unit, startTyping: Boolean = false, onPick: (LocalTime) -> Unit) {
     val state = rememberTimePickerState(initial.hour, initial.minute, is24Hour = true)
-    var typing by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(startTyping) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = { TextButton(onClick = { onPick(LocalTime.of(state.hour, state.minute)) }) { Text("OK") } },
