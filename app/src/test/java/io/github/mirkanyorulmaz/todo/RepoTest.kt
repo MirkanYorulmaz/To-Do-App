@@ -6,6 +6,7 @@ import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Merge
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
+import io.github.mirkanyorulmaz.todo.data.Settings
 import io.github.mirkanyorulmaz.todo.data.Snapshot
 import io.github.mirkanyorulmaz.todo.data.Todo
 import java.time.LocalDate
@@ -54,6 +55,14 @@ class RepoTest {
         assertTrue(repo.dao.open().isEmpty())
         repo.reopen(todo.id)
         assertEquals("Paket", repo.dao.open().single().title)
+    }
+
+    @Test fun usedIdeasAreCountedAndKept() {
+        val app = ApplicationProvider.getApplicationContext<App>()
+        val idea = Care.ideas.first()
+        assertTrue(app.settings.ideaUses().isEmpty())
+        repeat(2) { app.settings.countIdea(idea) }
+        assertEquals(mapOf(idea.title to 2), Settings(app).ideaUses())
     }
 
     @Test fun doubleTapCompletesOnlyOnce() = run {

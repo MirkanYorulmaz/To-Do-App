@@ -39,6 +39,7 @@ fun ColumnScope.CareForm(
     initial: Todo,
     history: List<Todo>,
     zone: ZoneId,
+    uses: Map<String, Int>,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
     onDone: () -> Unit,
@@ -81,7 +82,7 @@ fun ColumnScope.CareForm(
                 CareGroup.entries.filter { it.area == todo.area }.forEach { g -> Choice(g.label, group == g) { group = g } }
             }
             ChipRow {
-                Care.ideas(todo.area, group).forEach { idea ->
+                Care.ideas(todo.area, group, uses).forEach { idea ->
                     Choice(idea.title, todo.title == idea.title) {
                         todo = Care.fromIdea(idea, LocalDate.now(zone), zone).copy(note = todo.note)
                         // Ein jahreszeitlicher Termin ist schon passend gewählt.

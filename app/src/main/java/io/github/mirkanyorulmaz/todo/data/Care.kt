@@ -41,6 +41,7 @@ data class CareIdea(
 /** Wartungen für Haus und Auto: Vorschläge und Fälligkeit, ohne Android-Abhängigkeiten. */
 object Care {
     const val DAY = 1440
+    private const val MAX_POPULAR = 8
     const val WEEK = 7 * DAY
     val leads = listOf(null, 0, DAY, WEEK, 2 * WEEK, 30 * DAY)
 
@@ -144,9 +145,19 @@ object Care {
         CareIdea(CareGroup.PAPERS, "Vignette besorgen", yearly, month = 1, fromDone = false, leadMinutes = 2 * WEEK),
     )
 
-    /** Vorschläge einer Gruppe; ohne Gruppe die beliebtesten des Bereichs. */
-    fun ideas(area: Area, group: CareGroup?): List<CareIdea> =
-        ideas.filter { it.area == area && if (group == null) it.popular else it.group == group }
+    /**
+     * Vorschläge einer Gruppe; ohne Gruppe die beliebtesten des Bereichs: zuerst die laut [uses]
+     * am häufigsten eingetragenen, dahinter die feste Auswahl für den Anfang.
+     */
+    fun ideas(area: Area, group: CareGroup?, uses: Map<String, Int> = emptyMap()): List<CareIdea> {
+        val all = ideas.filter { it.area == area }
+        if (group != null) return all.filter { it.group == group }
+        val used = all.filter { (uses[it.title] ?: 0) > 0 }.sortedByDescending { uses[it.title] }
+        return (used + all.filter { it.popular }).distinct().take(MAX_POPULAR)
+    }
+
+    /** Vorschlag, aus dem [todo] entstanden ist, auch wenn der Titel ergänzt wurde, z. B. „TÜV (HU) Golf“. */
+    fun ideaOf(todo: Todo): CareIdea? = ideas.find { it.area == todo.area && todo.title.contains(it.title, ignoreCase = true) }
 
     fun fromIdea(idea: CareIdea, today: LocalDate, zone: ZoneId): Todo {
         val due = idea.month?.let { month ->
