@@ -178,12 +178,18 @@ object Schedule {
         return if (due == null && at <= now) millis(day.plusDays(1).atTime(time).atZone(zone)) else at
     }
 
+    /** Letzter Moment des Tages, damit eine Serie den gewählten Endtag noch enthält. */
+    fun endOf(day: LocalDate, zone: ZoneId): Long = millis(day.plusDays(1).atStartOfDay(zone)) - 1
+
     fun millis(z: ZonedDateTime) = z.toInstant().toEpochMilli()
 }
 
 /** Schnellzeiten für einen Tipp in App und Widget. */
 enum class QuickTime {
     NONE, MIN_15, HOUR_1, EVENING, TOMORROW, NEXT_WEEK;
+
+    /** Hängt nicht davon ab, wann man tippt. */
+    val fixed get() = this != MIN_15 && this != HOUR_1
 
     /** null = kein Termin (bei [NONE]). */
     fun resolve(now: Long, zone: ZoneId): Long? {

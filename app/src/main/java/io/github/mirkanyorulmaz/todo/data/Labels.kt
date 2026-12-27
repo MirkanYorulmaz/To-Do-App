@@ -56,18 +56,51 @@ object Labels {
         return if (rule.unit == RepeatUnit.WEEKS && rule.weekdays != 0) "$base (${weekdays(rule.weekdays)})" else base
     }
 
+    /** Einheit hinter „Alle n“, passend zur Zahl. */
+    fun unit(rule: RepeatRule): String {
+        val one = rule.interval == 1
+        return when (rule.unit) {
+            RepeatUnit.NONE -> ""
+            RepeatUnit.MINUTES -> if (one) "Minute" else "Minuten"
+            RepeatUnit.HOURS -> if (one) "Stunde" else "Stunden"
+            RepeatUnit.DAYS -> if (one) "Tag" else "Tage"
+            RepeatUnit.WEEKS -> if (one) "Woche" else "Wochen"
+            RepeatUnit.MONTHS -> if (one) "Monat" else "Monate"
+            RepeatUnit.YEARS -> if (one) "Jahr" else "Jahre"
+        }
+    }
+
+    /** Die ersten vier Termine einer Serie; null, wenn sie vor dem ersten Termin endet. */
+    fun next(start: Long, rule: RepeatRule, zone: ZoneId): String? {
+        val dates = Schedule.occurrences(start, rule, zone).take(5).toList()
+        if (dates.isEmpty()) return null
+        val shown = dates.take(4).map { at ->
+            val d = Instant.ofEpochMilli(at).atZone(zone)
+            when {
+                rule.withinDay -> d.format(time)
+                rule.unit == RepeatUnit.YEARS -> d.format(dateYear)
+                else -> "${days[d.dayOfWeek.ordinal]} ${d.format(date)}"
+            }
+        }
+        return "Termine: " + shown.joinToString(", ") + if (dates.size > 4) "\u00a0…" else ""
+    }
+
     fun lead(minutes: Int?): String = when (minutes) {
         null -> "Keine"
         0 -> "Pünktlich"
         else -> "${duration(minutes, "Tage")} vorher"
     }
 
-    fun quick(q: QuickTime, now: Long, zone: ZoneId): String = when (q) {
-        QuickTime.NONE -> "Ohne Zeit"
-        QuickTime.MIN_15 -> "15 Min."
-        QuickTime.HOUR_1 -> "1 Std."
-        QuickTime.EVENING, QuickTime.TOMORROW -> due(q.resolve(now, zone)!!, now, zone)
-        QuickTime.NEXT_WEEK -> "Nächster Mo, 09:00"
+    /** Schnellzeit in zwei Zeilen: Name und Uhrzeit. */
+    fun quickTile(q: QuickTime, now: Long, zone: ZoneId): Pair<String, String> {
+        val at = q.resolve(now, zone) ?: return "Ohne Zeit" to "nur Notiz"
+        val name = when (q) {
+            QuickTime.MIN_15 -> "15 Min."
+            QuickTime.HOUR_1 -> "1 Std."
+            QuickTime.NEXT_WEEK -> "Nächster Mo"
+            else -> day(at, now, zone)
+        }
+        return name to time(at, zone)
     }
 
     fun template(t: Template): String {

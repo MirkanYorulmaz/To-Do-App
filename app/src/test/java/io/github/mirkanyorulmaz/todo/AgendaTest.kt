@@ -103,4 +103,11 @@ class AgendaTest {
         )
         assertEquals((27..31).toList(), result.keys.map { it.dayOfMonth }.sorted())
     }
+
+    @Test fun comingWeeksStartWithThisWeek() {
+        val days = Agenda.comingWeeks(LocalDate.parse("2026-12-27"))
+        assertEquals(28, days.size)
+        assertEquals(LocalDate.parse("2026-12-21"), days.first())
+        assertEquals(LocalDate.parse("2027-01-17"), days.last())
+    }
 }

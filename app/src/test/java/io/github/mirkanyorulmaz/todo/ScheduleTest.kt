@@ -187,4 +187,36 @@ class ScheduleTest {
         assertEquals("1 Std. 30 Min. vorher", Labels.lead(90))
         assertEquals("2 Tage vorher", Labels.lead(2880))
     }
+
+    // 2026-12-27 ist ein Sonntag, „Morgen“ und „Nächster Mo“ sind derselbe Tag.
+    @Test fun quickTilesShowTheirTime() {
+        val now = t("2026-12-27T10:35")
+        assertEquals(
+            listOf(
+                "Ohne Zeit" to "nur Notiz", "15 Min." to "10:50", "1 Std." to "11:35", "Heute" to "18:00",
+                "Morgen" to "09:00", "Nächster Mo" to "09:00",
+            ),
+            QuickTime.entries.map { Labels.quickTile(it, now, zone) },
+        )
+        assertEquals("Morgen" to "18:00", Labels.quickTile(QuickTime.EVENING, t("2026-12-27T22:00"), zone))
+    }
+
+    @Test fun nextDatesInPlainWords() {
+        val start = t("2026-12-30T09:00")
+        assertEquals("Termine: Mi 30. Dez., Do 31. Dez., Fr 1. Jan., Sa 2. Jan.\u00a0…", Labels.next(start, RepeatRule(DAYS), zone))
+        assertEquals("Termine: Mi 30. Dez., Fr 1. Jan.", Labels.next(start, RepeatRule(WEEKS, weekdays = 0b0010100, count = 2), zone))
+        assertEquals("Termine: 09:00, 11:00, 13:00", Labels.next(start, RepeatRule(HOURS, 2, count = 3), zone))
+        assertNull(Labels.next(start, RepeatRule(DAYS, until = t("2026-12-29T23:59")), zone))
+    }
+
+    @Test fun unitMatchesNumber() {
+        assertEquals("Tag", Labels.unit(RepeatRule(DAYS)))
+        assertEquals("Wochen", Labels.unit(RepeatRule(WEEKS, 2)))
+    }
+
+    @Test fun seriesIncludesItsLastDay() {
+        val until = Schedule.endOf(LocalDate.parse("2026-12-31"), zone)
+        assertEquals("2026-12-31T23:59:59.999", s(until))
+        assertEquals(2, Schedule.occurrences(t("2026-12-30T09:00"), RepeatRule(DAYS, until = until), zone).count())
+    }
 }

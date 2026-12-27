@@ -8,23 +8,30 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.Look
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
+import io.github.mirkanyorulmaz.todo.data.Schedule
 import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.ThemeColor
 import io.github.mirkanyorulmaz.todo.data.ThemeMode
 import io.github.mirkanyorulmaz.todo.data.Todo
 import io.github.mirkanyorulmaz.todo.ui.MainActivity
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.regex.Pattern
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -103,7 +110,8 @@ class AppTest {
         start(MainActivity::class.java)
         tap(By.desc("Neues Todo"))
         find(By.clazz("android.widget.EditText")).text = "Paket abholen"
-        tap(By.text("1 Std."))
+        // Die Karte trägt in der zweiten Zeile die Uhrzeit.
+        tap(By.textStartsWith("1 Std."))
         shot("1-schnelleingabe")
         tap(By.text("Speichern"))
         until("gespeichert") { open().size == 1 }
@@ -120,20 +128,73 @@ class AppTest {
         start(MainActivity::class.java)
         tap(By.desc("Neues Todo"))
         find(By.clazz("android.widget.EditText")).text = "Blumen gießen"
-        tap(By.textStartsWith("Wiederholen, erinnern"))
+        tap(By.textStartsWith("Wiederholen"))
         tap(By.text("Wöchentlich"))
-        tap(By.text("Do"))
+        // Der Wochentag des Termins ist vorgewählt, dazu kommt der übernächste.
+        val first = LocalDateTime.now().plusHours(1).dayOfWeek
+        val second = first.plus(2)
+        tap(By.text(Labels.days[second.ordinal]))
         tap(By.desc("Mehr"))
         shot("2-eigener-timer")
         tap(By.text("Speichern"))
         until("gespeichert") { open().size == 1 }
         val rule = open().single().repeat
-        assertEquals(RepeatRule(RepeatUnit.WEEKS, 2, weekdays = 0b0001000), rule)
+        assertEquals(RepeatRule(RepeatUnit.WEEKS, 2, weekdays = Schedule.bit(first) or Schedule.bit(second)), rule)
     }
 
-    /** Füllt den Dauer-Dialog; seine drei Felder sind schmaler als das Textfeld dahinter. */
+    /** Ein bestehendes Todo ändern: Tag im Kalender, Uhrzeit am Rad, Ende, Vorlauf, Notiz und Löschen. */
+    @Test fun editInTabs() {
+        val zone = ZoneId.systemDefault()
+        val day = LocalDate.now(zone).plusDays(3)
+        fun at(d: LocalDate, hour: Int) = d.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli()
+        runBlocking { repo.save(Todo(title = "Zimmerschränke befestigen", dueAt = at(day, 9), repeat = RepeatRule(RepeatUnit.DAYS))) }
+        start(MainActivity::class.java)
+        tap(By.text("Zimmerschränke befestigen"))
+        find(By.text("Todo bearbeiten"))
+        shot("13-bearbeiten-wann")
+
+        val title = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", Locale.GERMAN)
+        tap(By.desc(day.plusDays(1).format(title)))
+        tap(By.desc("10 Uhr"))
+        find(By.textContains("10:00"))
+        tap(By.textStartsWith("Wiederholen"))
+        tap(By.text("Nach Anzahl"))
+        shot("14-bearbeiten-wiederholen")
+        tap(By.textStartsWith("Erinnern"))
+        tap(By.text("30 Min. vorher"))
+        shot("15-bearbeiten-erinnern")
+        tap(By.textStartsWith("Notiz"))
+        find(By.clazz("android.widget.EditText").text("")).text = "Dübel mitbringen"
+        shot("16-bearbeiten-notiz")
+        tap(By.text("Speichern"))
+        until("geändert") { open().single().note == "Dübel mitbringen" }
+        val saved = open().single()
+        assertEquals(at(day.plusDays(1), 10), saved.dueAt)
+        assertEquals(RepeatRule(RepeatUnit.DAYS, count = 5), saved.repeat)
+        assertEquals(30, saved.leadMinutes)
+
+        // Wischen am Rad rastet auf einer vollen Stunde ein und lässt die Minuten stehen.
+        tap(By.text("Zimmerschränke befestigen"))
+        find(By.desc("Stunde")).swipe(Direction.UP, 0.5f)
+        Thread.sleep(1500)
+        shot("17-uhrzeit-gewischt")
+        tap(By.text("Speichern"))
+        until("verschoben") { open().single().dueAt != saved.dueAt }
+        val moved = Instant.ofEpochMilli(open().single().dueAt!!).atZone(zone)
+        assertEquals(day.plusDays(1), moved.toLocalDate())
+        assertEquals(0, moved.minute)
+        assertTrue(moved.hour > 10)
+
+        tap(By.text("Zimmerschränke befestigen"))
+        tap(By.desc("Löschen"))
+        find(By.text("Todo löschen?"))
+        tap(By.text("Löschen"))
+        until("gelöscht") { open().isEmpty() }
+    }
+
+    /** Füllt Tage, Stunden und Minuten; die drei Felder sind schmaler als das Textfeld darüber. */
     private fun enterDuration(hours: Int, minutes: Int) {
-        find(By.text("OK"))
+        find(By.text("Std."))
         val fields = device.findObjects(By.clazz("android.widget.EditText"))
             .filter { it.visibleBounds.width() < device.displayWidth / 2 }.sortedBy { it.visibleBounds.left }
         assertEquals(3, fields.size)
@@ -141,26 +202,31 @@ class AppTest {
         fields[2].text = "$minutes"
     }
 
+    /** Die Dauer steht unter Kalender und Uhrzeit und kann auf kleinen Bildschirmen verdeckt sein. */
+    private fun revealDuration() {
+        if (device.wait(Until.hasObject(By.text("Std.")), 2_000)) return
+        find(By.desc(Pattern.compile(".*, \\d+\\. .* \\d{4}"))).parent.scroll(Direction.DOWN, 1f)
+    }
+
     /** Vom Widget aus: krumme Dauer, getippte Uhrzeit, eigener Abstand und Vorlauf. */
     @Test fun widgetExactTimer() {
         start(WidgetHostActivity::class.java)
         tap(By.text("1 Std."))
         find(By.clazz("android.widget.EditText")).text = "Kuchen aus dem Ofen"
-        tap(By.textStartsWith("Eigene Dauer"))
+        device.pressBack() // Tastatur schließen
+        revealDuration()
         enterDuration(hours = 2, minutes = 47)
         shot("10-eigene-dauer")
-        tap(By.text("OK"))
-        find(By.text("In 2 Std. 47 Min."))
 
-        tap(By.textStartsWith("Wiederholen, erinnern"))
-        tap(By.textStartsWith("Eigener Vorlauf"))
+        tap(By.textStartsWith("Erinnern"))
+        tap(By.text("Eigener Vorlauf"))
         enterDuration(hours = 0, minutes = 25)
-        tap(By.text("OK"))
-        find(By.text("25 Min. vorher"))
+        find(By.text("Erinnerung: 25 Min. vorher"))
+        tap(By.textStartsWith("Wiederholen"))
         tap(By.text("Täglich"))
         find(By.clazz("android.widget.EditText").text("1")).text = "12"
         shot("11-exakter-timer")
-        tap(By.textStartsWith("Uhrzeit:"))
+        tap(By.textStartsWith("Wann"))
         tap(By.text("Eintippen"))
         find(By.text("Zifferblatt"))
         shot("12-uhrzeit-eintippen")
