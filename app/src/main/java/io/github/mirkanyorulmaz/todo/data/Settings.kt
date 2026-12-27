@@ -1,0 +1,52 @@
+package io.github.mirkanyorulmaz.todo.data
+
+import android.content.Context
+import androidx.core.content.edit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+enum class ThemeColor(val label: String) {
+    /** Farben des Hintergrundbilds, gibt es ab Android 12. */
+    SYSTEM("Systemfarbe"),
+    FOREST("Wald"),
+    OCEAN("Ozean"),
+    SUNSET("Abendrot"),
+    LAVENDER("Lavendel"),
+    ROSE("Rose"),
+    GRAPHITE("Graphit"),
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("Wie System"), LIGHT("Hell"), DARK("Dunkel");
+
+    fun dark(systemDark: Boolean) = when (this) {
+        SYSTEM -> systemDark
+        LIGHT -> false
+        DARK -> true
+    }
+}
+
+data class Look(val color: ThemeColor = ThemeColor.SYSTEM, val mode: ThemeMode = ThemeMode.SYSTEM) {
+    companion object {
+        /** Unbekannte Namen, z. B. aus einer neueren Version, fallen auf den Standard zurück. */
+        fun of(color: String?, mode: String?) = Look(
+            ThemeColor.entries.find { it.name == color } ?: ThemeColor.SYSTEM,
+            ThemeMode.entries.find { it.name == mode } ?: ThemeMode.SYSTEM,
+        )
+    }
+}
+
+class Settings(context: Context) {
+    private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val state = MutableStateFlow(Look.of(prefs.getString("color", null), prefs.getString("mode", null)))
+    val look: StateFlow<Look> = state.asStateFlow()
+
+    fun setLook(look: Look) {
+        prefs.edit {
+            putString("color", look.color.name)
+            putString("mode", look.mode.name)
+        }
+        state.value = look
+    }
+}

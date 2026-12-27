@@ -17,6 +17,7 @@
         android:paddingEnd="10dp">
 
         <ImageView
+            android:id="@+id/add_icon"
             android:layout_width="24dp"
             android:layout_height="24dp"
             android:importantForAccessibility="no"
@@ -30,6 +31,7 @@
             android:orientation="vertical">
 
             <TextView
+                android:id="@+id/add_label"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"

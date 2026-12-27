@@ -30,6 +30,9 @@ object Labels {
         }
     }
 
+    /** Tag mit Monat und Jahr, für Termine in weiter Ferne. */
+    fun date(at: Long, zone: ZoneId): String = Instant.ofEpochMilli(at).atZone(zone).format(dateYear)
+
     fun due(at: Long, now: Long, zone: ZoneId) = "${day(at, now, zone)}, ${time(at, zone)}"
 
     fun weekdays(mask: Int): String = when (mask) {

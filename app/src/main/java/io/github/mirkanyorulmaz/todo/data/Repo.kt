@@ -2,6 +2,7 @@ package io.github.mirkanyorulmaz.todo.data
 
 import android.content.Context
 import androidx.core.content.edit
+import androidx.room.withTransaction
 import io.github.mirkanyorulmaz.todo.data.Schedule.anchored
 import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import io.github.mirkanyorulmaz.todo.widget.Widgets
@@ -11,7 +12,8 @@ import kotlinx.coroutines.sync.withLock
 
 /** Einziger Schreibweg für App, Widgets und Benachrichtigungen. */
 class Repo(private val context: Context) {
-    val dao = AppDatabase.open(context).dao()
+    private val db = AppDatabase.open(context)
+    val dao = db.dao()
     private val lock = Mutex()
     private val zone get() = ZoneId.systemDefault()
     private val now get() = System.currentTimeMillis()
@@ -20,7 +22,7 @@ class Repo(private val context: Context) {
     suspend fun seed() = lock.withLock {
         val prefs = context.getSharedPreferences("app", Context.MODE_PRIVATE)
         if (prefs.getBoolean("seeded", false)) return@withLock
-        if (dao.templateCount() == 0) defaultTemplates.forEach { dao.upsertTemplate(it) }
+        if (dao.templateCount() == 0) Examples.templates.forEach { dao.upsertTemplate(it) }
         prefs.edit(commit = true) { putBoolean("seeded", true) }
         Widgets.refresh(context)
     }
@@ -30,13 +32,13 @@ class Repo(private val context: Context) {
         val old = if (todo.id != 0L) dao.get(todo.id) else null
         val same = old != null && old.dueAt == todo.dueAt && old.repeat == todo.repeat
         val ready = if (same) todo.copy(seriesStart = old.seriesStart) else todo.anchored(zone).copy(snoozedUntil = null)
-        dao.upsert(ready.copy(updatedAt = now))
+        put(ready.copy(updatedAt = now))
         if (!same) Reminders.cancel(context, todo.id)
     }
 
     /** Legt ein Todo aus einer Vorlage an; der Termin ist schon passend berechnet. */
     suspend fun use(template: Template) = change {
-        dao.insert(Schedule.fromTemplate(template, now, zone).copy(updatedAt = now))
+        dao.insert(Schedule.fromTemplate(template, now, zone).copy(updatedAt = now, modifiedAt = now))
     }
 
     /**
@@ -49,11 +51,13 @@ class Repo(private val context: Context) {
         Reminders.cancel(context, id)
         val next = Schedule.nextDue(todo, now, zone)
         if (next == null) {
-            dao.upsert(todo.copy(doneAt = now, snoozedUntil = null))
+            put(todo.copy(doneAt = now, snoozedUntil = null))
             id
         } else {
-            dao.upsert(todo.copy(dueAt = next, snoozedUntil = null))
-            dao.insert(todo.copy(id = 0, doneAt = now, seriesId = id, snoozedUntil = null))
+            put(Schedule.advanced(todo, next))
+            dao.insert(
+                todo.copy(id = 0, uuid = newUuid(), doneAt = now, seriesId = id, snoozedUntil = null, modifiedAt = now),
+            )
         }
     }
 
@@ -61,31 +65,74 @@ class Repo(private val context: Context) {
         val done = dao.get(id) ?: return@change
         val series = done.seriesId?.let { dao.get(it) }?.takeIf { it.doneAt == null }
         if (series != null) {
-            dao.upsert(series.copy(dueAt = listOfNotNull(series.dueAt, done.dueAt).minOrNull(), updatedAt = now))
+            put(Schedule.rewound(series, done).copy(updatedAt = now))
+            bury(listOf(done.uuid))
             dao.delete(id)
         } else {
             // Ohne laufende Serie wird aus dem Einzeltermin ein einfaches Todo.
             val single = if (done.seriesId != null) done.copy(repeat = RepeatRule(), seriesStart = done.dueAt) else done
-            dao.upsert(single.copy(doneAt = null, seriesId = null, updatedAt = now))
+            put(single.copy(doneAt = null, seriesId = null, updatedAt = now))
         }
     }
 
     suspend fun snooze(id: Long, minutes: Int) = change {
         val todo = dao.get(id)?.takeIf { it.doneAt == null } ?: return@change
         Reminders.cancel(context, id)
-        dao.upsert(todo.copy(snoozedUntil = now + minutes * 60_000L))
+        put(todo.copy(snoozedUntil = now + minutes * 60_000L))
     }
 
     suspend fun delete(id: Long) = change {
         Reminders.cancel(context, id)
+        // Der Verlauf einer Wartung gehört zu ihr und wäre sonst nicht mehr löschbar.
+        val todo = dao.get(id) ?: return@change
+        if (todo.area != Area.NONE) {
+            bury(dao.historyUuids(id))
+            dao.deleteHistory(id)
+        }
+        bury(listOf(todo.uuid))
         dao.delete(id)
     }
 
-    suspend fun clearDone() = change { dao.clearDone() }
+    /** Offenes ohne die Wartungen, die noch lange nicht anstehen. */
+    suspend fun openList(): List<Todo> = dao.open().filter { Care.inOpenList(it, now) }
 
-    suspend fun saveTemplate(template: Template) = change { dao.upsertTemplate(template) }
+    suspend fun careList(): List<Todo> = dao.open().filter { it.area != Area.NONE }
 
-    suspend fun deleteTemplate(id: Long) = change { dao.deleteTemplate(id) }
+    suspend fun clearDone() = change {
+        bury(dao.clearableUuids())
+        dao.clearDone()
+    }
+
+    suspend fun saveTemplate(template: Template) = change { dao.upsertTemplate(template.copy(modifiedAt = now)) }
+
+    suspend fun deleteTemplate(id: Long) = change {
+        dao.template(id)?.let { bury(listOf(it.uuid)) }
+        dao.deleteTemplate(id)
+    }
+
+    suspend fun snapshot(): Snapshot = lock.withLock { read() }
+
+    /** Ersetzt den Bestand durch das Ergebnis von [combine], ganz oder gar nicht. */
+    suspend fun merge(combine: (Snapshot) -> Snapshot) = change {
+        val before = db.withTransaction {
+            val before = read()
+            val after = combine(before)
+            dao.deleteTodos()
+            dao.deleteTemplates()
+            dao.deleteTombstones()
+            dao.insertTodos(after.todos)
+            dao.insertTemplates(after.templates)
+            dao.bury(after.deleted)
+            before
+        }
+        before.todos.forEach { Reminders.cancel(context, it.id) }
+    }
+
+    private suspend fun read() = Snapshot(dao.all(), dao.templates(), dao.tombstones())
+
+    private suspend fun put(todo: Todo) = dao.upsert(todo.copy(modifiedAt = now))
+
+    private suspend fun bury(uuids: List<String>) = dao.bury(uuids.map { Tombstone(it, now) })
 
     /** Meldet fällige Todos, plant den nächsten Alarm und zeichnet die Widgets neu. */
     suspend fun sync() = change { }
@@ -96,23 +143,4 @@ class Repo(private val context: Context) {
         Widgets.refresh(context)
         result
     }
-
-    private val defaultTemplates = listOf(
-        Template(name = "Einkaufen", text = "Einkaufen: ", instant = false),
-        Template(name = "Idee", text = "Idee: ", instant = false),
-        Template(
-            name = "Anrufen", text = "Anrufen: ", instant = false,
-            timing = TemplateTiming.IN_MINUTES, minutes = 60,
-        ),
-        Template(
-            name = "Müll rausbringen", text = "Müll rausbringen", inWidget = false,
-            timing = TemplateTiming.AT_TIME, minutes = 19 * 60,
-            repeat = RepeatRule(RepeatUnit.WEEKS, weekdays = 1),
-        ),
-        Template(
-            name = "Wochenplanung", text = "Woche planen", inWidget = false,
-            timing = TemplateTiming.AT_TIME, minutes = 18 * 60,
-            repeat = RepeatRule(RepeatUnit.WEEKS, weekdays = 1 shl 6),
-        ),
-    )
 }

@@ -7,10 +7,11 @@ import android.content.ComponentName
 import android.os.Bundle
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.LinearLayout
+import io.github.mirkanyorulmaz.todo.widget.CareWidget
 import io.github.mirkanyorulmaz.todo.widget.LineWidget
 import io.github.mirkanyorulmaz.todo.widget.ListWidget
 
-/** Kleiner Startbildschirm-Ersatz, damit die Tests beide Widgets echt anzeigen und antippen können. */
+/** Kleiner Startbildschirm-Ersatz, damit die Tests die Widgets echt anzeigen und antippen können. */
 class WidgetHostActivity : Activity() {
     private lateinit var host: AppWidgetHost
 
@@ -23,7 +24,10 @@ class WidgetHostActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding((8 * density).toInt(), (60 * density).toInt(), (8 * density).toInt(), 0)
         }
-        listOf(LineWidget::class.java to 72, ListWidget::class.java to 330).forEach { (provider, height) ->
+        val widgets =
+            if (intent.getBooleanExtra("care", false)) listOf(CareWidget::class.java to 72, CareWidget::class.java to 330)
+            else listOf(LineWidget::class.java to 72, ListWidget::class.java to 330)
+        widgets.forEach { (provider, height) ->
             val manager = AppWidgetManager.getInstance(this)
             val id = host.allocateAppWidgetId()
             val options = Bundle().apply {

@@ -2,7 +2,9 @@ package io.github.mirkanyorulmaz.todo.data
 
 import androidx.room.Embedded
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
+import java.util.UUID
 
 enum class RepeatUnit { NONE, MINUTES, HOURS, DAYS, WEEKS, MONTHS, YEARS }
 
@@ -23,7 +25,13 @@ data class RepeatRule(
     val withinDay get() = unit == RepeatUnit.MINUTES || unit == RepeatUnit.HOURS
 }
 
-@Entity(tableName = "todos")
+/** Bereich einer Wartung; [NONE] ist ein gewöhnliches Todo. */
+enum class Area(val label: String) { NONE(""), HOUSE("Haus"), CAR("Auto") }
+
+/** Kennung, die auf allen Geräten gilt; die ids der Datenbank gelten nur auf einem. */
+fun newUuid() = UUID.randomUUID().toString()
+
+@Entity(tableName = "todos", indices = [Index("uuid", unique = true)])
 data class Todo(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
@@ -40,11 +48,17 @@ data class Todo(
     val doneAt: Long? = null,
     /** Bei erledigten Einzelterminen einer Serie: id der laufenden Serie. */
     val seriesId: Long? = null,
+    val area: Area = Area.NONE,
+    /** true = der nächste Termin zählt ab dem Erledigen statt ab dem festen Termin. */
+    val fromDone: Boolean = false,
+    val uuid: String = newUuid(),
+    /** Letzte Änderung überhaupt, für den Abgleich; [updatedAt] steuert dagegen die Erinnerungen. */
+    val modifiedAt: Long = 0,
 )
 
 enum class TemplateTiming { NONE, IN_MINUTES, AT_TIME }
 
-@Entity(tableName = "templates")
+@Entity(tableName = "templates", indices = [Index("uuid", unique = true)])
 data class Template(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
@@ -60,4 +74,10 @@ data class Template(
     /** true = Antippen legt das Todo sofort an, false = vorher bearbeiten. */
     val instant: Boolean = true,
     val inWidget: Boolean = true,
+    val uuid: String = newUuid(),
+    val modifiedAt: Long = 0,
 )
+
+/** Merkt sich nur, dass ein Eintrag gelöscht wurde, nicht seinen Inhalt. */
+@Entity(tableName = "deleted")
+data class Tombstone(@PrimaryKey val uuid: String, val deletedAt: Long)

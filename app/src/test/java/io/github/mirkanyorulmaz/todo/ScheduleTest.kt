@@ -152,6 +152,17 @@ class ScheduleTest {
         assertTrue(System.nanoTime() - began < 5_000_000_000)
     }
 
+    @Test fun skippingDaysFindsTheSameDates() {
+        val start = t("2025-01-01T02:30")
+        listOf(1, 2, 7).forEach { n ->
+            val rule = RepeatRule(DAYS, n, count = 200)
+            val all = Schedule.occurrences(start, rule, zone).toList()
+            listOf("2024-12-01T00:00", "2025-03-30T03:00", "2025-10-26T02:30", "2026-06-01T00:00", "2030-01-01T00:00").map(::t).forEach { from ->
+                assertEquals(all.filter { it >= from }, Schedule.occurrences(start, rule, zone, from).filter { it >= from }.toList())
+            }
+        }
+    }
+
     @Test fun pickingDateOrTime() {
         val now = t("2026-12-25T10:00")
         val due = t("2026-12-27T14:37")

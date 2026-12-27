@@ -14,7 +14,7 @@ object Schedule {
     private const val MINUTE = 60_000L
 
     /**
-     * Alle Termine einer Serie ab [start], aufsteigend. Bei Minuten und Stunden werden Termine
+     * Alle Termine einer Serie ab [start], aufsteigend. Bei Minuten, Stunden und Tagen werden Termine
      * vor [from] übersprungen, damit lange laufende Serien schnell bleiben.
      */
     fun occurrences(start: Long, rule: RepeatRule, zone: ZoneId, from: Long = start): Sequence<Long> {
@@ -23,6 +23,8 @@ object Schedule {
         val skipped = when (rule.unit) {
             RepeatUnit.MINUTES -> (from - start).coerceAtLeast(0) / (step * MINUTE)
             RepeatUnit.HOURS -> (from - start).coerceAtLeast(0) / (step * 60 * MINUTE)
+            // Einen Schritt Reserve, weil Tage bei der Zeitumstellung 23 oder 25 Stunden haben.
+            RepeatUnit.DAYS -> ((from - start) / (step * 1440 * MINUTE) - 1).coerceAtLeast(0)
             else -> 0
         }
         val steps = generateSequence(skipped * step) { it + step }
@@ -58,10 +60,35 @@ object Schedule {
         return copy(seriesStart = due, dueAt = occurrences(due, repeat, zone).firstOrNull() ?: due)
     }
 
+    /** Erster Termin nach [start] im Abstand von [rule], ohne Rücksicht auf ein Ende. */
+    fun following(start: Long, rule: RepeatRule, zone: ZoneId): Long =
+        occurrences(start, rule.copy(until = null, count = null), zone).first { it > start }
+
+    /** Serie, nach dem Erledigen, wenn als Nächstes [next] ansteht. */
+    fun advanced(series: Todo, next: Long): Todo = series.copy(
+        dueAt = next, snoozedUntil = null,
+        // Ab Erledigung gezählt gibt es keinen festen Rhythmus, jeder Termin ist ein neuer Anfang.
+        seriesStart = if (series.fromDone) next else series.seriesStart,
+    )
+
+    /** Serie, nachdem das Erledigen von [done] zurückgenommen wurde. */
+    fun rewound(series: Todo, done: Todo): Todo =
+        if (series.fromDone) {
+            series.copy(dueAt = done.dueAt, seriesStart = done.dueAt)
+        } else {
+            series.copy(dueAt = listOfNotNull(series.dueAt, done.dueAt).minOrNull())
+        }
+
     /** Termin nach dem Erledigen, null = Serie ist zu Ende. */
     fun nextDue(todo: Todo, now: Long, zone: ZoneId): Long? {
         val due = todo.dueAt ?: return null
         if (!todo.repeat.repeats) return null
+        if (todo.fromDone) {
+            if (todo.repeat.withinDay) return following(inMinutes(now, 0), todo.repeat, zone)
+            val time = Instant.ofEpochMilli(due).atZone(zone).toLocalTime()
+            val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+            return following(millis(today.atTime(time).atZone(zone)), todo.repeat, zone)
+        }
         val after = maxOf(due, now)
         return occurrences(todo.seriesStart ?: due, todo.repeat, zone, from = after).firstOrNull { it > after }
     }

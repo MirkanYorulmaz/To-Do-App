@@ -11,4 +11,13 @@
         <item name="android:textColor">@color/widget_text</item>
         <item name="android:textSize">13sp</item>
     </style>
+
+    <style name="WidgetAdd">
+        <item name="android:layout_width">64dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_marginStart">6dp</item>
+        <item name="android:background">@drawable/widget_chip</item>
+        <item name="android:gravity">center</item>
+        <item name="android:orientation">horizontal</item>
+    </style>
 </resources>

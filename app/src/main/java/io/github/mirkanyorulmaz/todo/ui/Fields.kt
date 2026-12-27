@@ -2,16 +2,22 @@
 
 package io.github.mirkanyorulmaz.todo.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +26,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
@@ -63,6 +70,40 @@ fun ChipRow(content: @Composable () -> Unit) =
 @Composable
 fun Choice(label: String, selected: Boolean, onClick: () -> Unit) =
     FilterChip(selected = selected, onClick = onClick, label = { Text(label) })
+
+/** Scrollbarer Teil eines Formulars; die Knöpfe darunter bleiben auch über der Tastatur sichtbar. */
+@Composable
+fun ColumnScope.FormFields(content: @Composable ColumnScope.() -> Unit) = Column(
+    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+    verticalArrangement = Arrangement.spacedBy(4.dp),
+    content = content,
+)
+
+@Composable
+fun FormButtons(canSave: Boolean, onDelete: (() -> Unit)?, onCancel: () -> Unit, onSave: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onDelete != null) {
+            TextButton(onClick = onDelete) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+        }
+        Spacer(Modifier.weight(1f))
+        TextButton(onClick = onCancel) { Text("Abbrechen") }
+        Button(onClick = onSave, enabled = canSave) { Text("Speichern") }
+    }
+}
+
+@Composable
+fun Toggle(title: String, hint: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title)
+            Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, onChange)
+    }
+}
 
 /** Zahl per Knopf ändern oder direkt eintippen. */
 @Composable
@@ -158,8 +199,7 @@ fun RepeatFields(rule: RepeatRule, forTemplate: Boolean, zone: ZoneId, onChange:
 }
 
 @Composable
-fun LeadFields(lead: Int?, onChange: (Int?) -> Unit) {
-    val presets = listOf(null, 0, 10, 30, 60, 1440)
+fun LeadFields(lead: Int?, presets: List<Int?> = listOf(null, 0, 10, 30, 60, 1440), onChange: (Int?) -> Unit) {
     SectionLabel("Erinnerung")
     ChipRow {
         presets.forEach { m -> Choice(Labels.lead(m), lead == m) { onChange(m) } }
