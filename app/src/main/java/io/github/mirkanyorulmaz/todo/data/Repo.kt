@@ -31,7 +31,7 @@ class Repo(private val context: Context) {
         // Nur bei geändertem Termin neu verankern, sonst verliert z. B. der 31. seinen Monatstag.
         val old = if (todo.id != 0L) dao.get(todo.id) else null
         val same = old != null && old.dueAt == todo.dueAt && old.repeat == todo.repeat
-        val ready = if (same) todo.copy(seriesStart = old.seriesStart) else todo.anchored(zone).copy(snoozedUntil = null)
+        val ready = if (same) todo.copy(seriesStart = old.seriesStart) else Schedule.moved(old, todo, zone).anchored(zone).copy(snoozedUntil = null)
         put(ready.copy(updatedAt = now))
         if (!same) Reminders.cancel(context, todo.id)
     }

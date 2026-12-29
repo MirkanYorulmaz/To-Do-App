@@ -61,6 +61,17 @@ object Schedule {
         return copy(seriesStart = due, dueAt = occurrences(due, repeat, zone).firstOrNull() ?: due)
     }
 
+    /**
+     * Serie nach einer Änderung an [old], die den Anker neu setzt. Die Anzahl zählt ab dem Anker,
+     * deshalb gehen die bisherigen Termine ab, außer es wurde eine andere Anzahl gewählt.
+     */
+    fun moved(old: Todo?, todo: Todo, zone: ZoneId): Todo {
+        val due = old?.dueAt ?: return todo
+        val count = old.repeat.count?.takeIf { it == todo.repeat.count } ?: return todo
+        val passed = occurrences(old.seriesStart ?: due, old.repeat, zone).takeWhile { it < due }.count()
+        return todo.copy(repeat = todo.repeat.copy(count = (count - passed).coerceAtLeast(1)))
+    }
+
     /** Erster Termin nach [start] im Abstand von [rule], ohne Rücksicht auf ein Ende. */
     fun following(start: Long, rule: RepeatRule, zone: ZoneId): Long =
         occurrences(start, rule.copy(until = null, count = null), zone).first { it > start }
