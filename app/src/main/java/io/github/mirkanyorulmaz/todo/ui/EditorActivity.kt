@@ -95,6 +95,10 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    private suspend fun save(todo: Todo, initial: Todo) {
+        if (!app.repo.save(todo, initial)) Toast.makeText(applicationContext, "Der Eintrag wurde inzwischen gelöscht", Toast.LENGTH_LONG).show()
+    }
+
     @Composable
     private fun Sheet(content: @Composable ColumnScope.() -> Unit) {
         Box(
@@ -160,7 +164,7 @@ class EditorActivity : ComponentActivity() {
             initial, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf), intent.getBooleanExtra(VOICE, false), templates, zone,
             onTemplate = ::choose, onCancel = ::finish,
             onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
-            onSave = { closeAfter { app.repo.save(it) } },
+            onSave = { closeAfter { save(it, initial) } },
         )
     }
 
@@ -175,7 +179,7 @@ class EditorActivity : ComponentActivity() {
             uses = remember { app.settings.ideaUses() },
             onSave = {
                 closeAfter {
-                    app.repo.save(it)
+                    save(it, initial)
                     // Nur Eingetragenes zählt, nicht jedes Antippen beim Stöbern.
                     if (it.id == 0L) Care.ideaOf(it)?.let(app.settings::countIdea)
                 }

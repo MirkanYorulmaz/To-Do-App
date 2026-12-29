@@ -138,6 +138,46 @@ class RepoTest {
         assertNull(repo.dao.get(todo.id)!!.snoozedUntil)
     }
 
+    // Während der Eingabe hat sich der Eintrag geändert, z. B. über die Benachrichtigung.
+
+    @Test fun savingKeepsWhatWasDoneMeanwhile() = run {
+        repo.save(Todo(title = "Paket"))
+        val opened = repo.dao.open().single()
+        repo.complete(opened.id, null)
+        assertTrue(repo.save(opened.copy(title = "Paket abholen"), opened))
+        assertTrue(repo.dao.open().isEmpty())
+        assertEquals("Paket abholen", done().single().title)
+    }
+
+    @Test fun savingDoesNotRewindSeries() = run {
+        val due = System.currentTimeMillis() + hour
+        repo.save(Todo(title = "Müll", dueAt = due, repeat = RepeatRule(RepeatUnit.DAYS)))
+        val opened = repo.dao.open().single()
+        repo.complete(opened.id, due)
+        val moved = repo.dao.open().single()
+        repo.save(opened.copy(note = "blaue Tonne"), opened)
+        val saved = repo.dao.open().single()
+        assertEquals(moved.dueAt, saved.dueAt)
+        assertEquals(moved.seriesStart, saved.seriesStart)
+        assertEquals("blaue Tonne", saved.note)
+    }
+
+    @Test fun savingDoesNotReviveDeleted() = run {
+        repo.save(Todo(title = "Paket"))
+        val opened = repo.dao.open().single()
+        repo.delete(opened.id)
+        assertEquals(false, repo.save(opened.copy(note = "x"), opened))
+        assertTrue(repo.dao.all().isEmpty())
+    }
+
+    @Test fun savingKeepsSnooze() = run {
+        repo.save(Todo(title = "Tee", dueAt = System.currentTimeMillis() + hour))
+        val opened = repo.dao.open().single()
+        repo.snooze(opened.id, 10)
+        repo.save(opened.copy(note = "grün"), opened)
+        assertNotNull(repo.dao.open().single().snoozedUntil)
+    }
+
     // Abgleich
 
     @Test fun everyChangeIsStamped() = run {
