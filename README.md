@@ -32,7 +32,7 @@ Unter [Releases](../../releases/latest) die Datei `todo-app.apk` auf dem Handy �
 ./gradlew testDebugUnitTest lintDebug assembleRelease
 ```
 
-Jeder Push auf `main` baut die App und veröffentlicht ein Release. Der Workflow „Gerätetest“ prüft App, Widgets und Benachrichtigung auf einem Emulator und wird von Hand gestartet.
+Jeder Push auf `main` baut die App und veröffentlicht ein Release, wenn auch der Gerätetest grün ist. Er prüft App, Widgets und Benachrichtigung auf einem Emulator und lässt sich für jeden Branch von Hand starten.
 
 ## Signatur
 

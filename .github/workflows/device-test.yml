@@ -1,7 +1,12 @@
 name: Gerätetest
 
-# Läuft nur auf Knopfdruck, weil der Emulator mehrere Minuten braucht.
+# Läuft vor jedem Release (aus build.yml) und auf Knopfdruck, sonst nicht: Der Emulator braucht mehrere Minuten.
 on:
+  workflow_call:
+    inputs:
+      test:
+        type: string
+        default: ""
   workflow_dispatch:
     inputs:
       test:

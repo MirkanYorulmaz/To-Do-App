@@ -66,8 +66,15 @@ jobs:
           path: todo-app.apk
           if-no-files-found: error
 
+  # Bekommt keine Secrets; Schreibrechte nutzt darin nur der Job, der die Screenshots ablegt.
+  device:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/device-test.yml
+
   release:
-    needs: sign
+    needs: [sign, device]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
