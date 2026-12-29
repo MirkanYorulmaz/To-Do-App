@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +43,9 @@ fun ColumnScope.CareForm(
     uses: Map<String, Int>,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
-    onDone: () -> Unit,
+    onDone: (Todo) -> Unit,
     onSave: (Todo) -> Unit,
+    onUnsaved: (Boolean) -> Unit,
 ) {
     val isNew = initial.id == 0L
     val now = remember { System.currentTimeMillis() }
@@ -56,6 +58,10 @@ fun ColumnScope.CareForm(
     var pickLast by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+
+    SideEffect { onUnsaved(todo != initial) }
+
+    fun trimmed() = todo.copy(title = todo.title.trim(), note = todo.note.trim())
 
     fun setRule(rule: RepeatRule) {
         val due = if (datePicked) todo.dueAt else Care.afterDone(LocalDate.now(zone), rule, zone)
@@ -159,9 +165,9 @@ fun ColumnScope.CareForm(
             FilledTonalButton(
                 onClick = {
                     saving = true
-                    onDone()
+                    onDone(trimmed())
                 },
-                enabled = !saving, modifier = Modifier.fillMaxWidth(),
+                enabled = todo.title.isNotBlank() && !saving, modifier = Modifier.fillMaxWidth(),
             ) { Text("Heute erledigt") }
         }
     }
@@ -171,7 +177,7 @@ fun ColumnScope.CareForm(
         onCancel = onCancel,
         onSave = {
             saving = true
-            onSave(todo.copy(title = todo.title.trim(), note = todo.note.trim()))
+            onSave(trimmed())
         },
     )
 
