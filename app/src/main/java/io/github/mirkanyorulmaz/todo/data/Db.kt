@@ -94,7 +94,8 @@ interface TodoDao {
 
     private companion object {
         /** Der Verlauf laufender Wartungen bleibt erhalten. */
-        const val CLEARABLE = "doneAt IS NOT NULL AND (area = 'NONE' OR seriesId IS NULL)"
+        const val CLEARABLE = "doneAt IS NOT NULL AND (area = 'NONE' OR seriesId IS NULL " +
+            "OR seriesId NOT IN (SELECT id FROM todos WHERE doneAt IS NULL))"
     }
 }
 

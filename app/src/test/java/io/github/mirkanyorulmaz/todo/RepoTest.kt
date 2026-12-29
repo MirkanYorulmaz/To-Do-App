@@ -102,6 +102,20 @@ class RepoTest {
         assertEquals(listOf("TÜV"), done().map { it.title })
     }
 
+    @Test fun clearingDoneRemovesHistoryOfEndedCare() = run {
+        saveCare("Verkauftes Auto")
+        saveCare("TÜV")
+        repo.dao.open().forEach { repo.complete(it.id, it.dueAt) }
+        val sold = repo.dao.open().single { it.title == "Verkauftes Auto" }
+        repo.save(sold.copy(repeat = RepeatRule()))
+        repo.complete(sold.id, sold.dueAt)
+        assertEquals(3, done().size)
+
+        repo.clearDone()
+        assertEquals(listOf("TÜV"), done().map { it.title })
+        assertEquals(2, repo.dao.tombstones().size)
+    }
+
     @Test fun deletingCareRemovesOnlyItsHistory() = run {
         saveCare("TÜV")
         saveCare("Inspektion")
