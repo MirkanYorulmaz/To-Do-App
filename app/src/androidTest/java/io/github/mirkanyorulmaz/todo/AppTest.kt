@@ -616,11 +616,12 @@ class AppTest {
         tap(By.desc("Neues Todo"))
         find(By.clazz("android.widget.EditText")).text = "Paket abholen"
         tap(By.textStartsWith("15 Min."))
-        tap(By.text("Vibrieren"))
+        // Der Wechsel des Reiters schließt die Tastatur, die sonst „Vibrieren“ verdeckt.
         tap(By.textStartsWith("Wiederholen"))
         tap(By.text("Täglich"))
         tap(By.textStartsWith("Erinnern"))
         tap(By.text("10 Min. vorher"))
+        tap(By.text("Vibrieren"))
         tap(By.text("Speichern"))
         until("gespeichert") { open().size == 1 }
 
