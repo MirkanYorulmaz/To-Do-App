@@ -39,6 +39,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,8 +52,13 @@ class AppTest {
     private val repo get() = context.app.repo
     private val pkg = context.packageName
 
+    /** Eigener Durchgang ohne Benachrichtigungen: Das Entziehen beendet die App, geht also nur vor dem Start. */
+    private val blocked = InstrumentationRegistry.getArguments().getString("blocked") == "true"
+
+    private fun allowNotifications() = device.executeShellCommand("pm grant $pkg android.permission.POST_NOTIFICATIONS")
+
     @Before fun setUp() {
-        device.executeShellCommand("pm grant $pkg android.permission.POST_NOTIFICATIONS")
+        if (!blocked) allowNotifications()
         device.executeShellCommand("appwidget grantbind --package $pkg --user 0")
         runBlocking {
             repo.seed()
@@ -452,6 +458,13 @@ class AppTest {
     private fun enterPasswords(text: String) =
         device.findObjects(By.clazz("android.widget.EditText")).forEach { it.text = text }
 
+    private fun chooseBackupFolder() {
+        if (!device.hasObject(By.text("Sicherung"))) tap(By.text("Documents"))
+        tap(By.text("Sicherung"))
+        tap(By.text(Pattern.compile("use this folder", Pattern.CASE_INSENSITIVE)))
+        tap(By.text(Pattern.compile("allow", Pattern.CASE_INSENSITIVE)))
+    }
+
     /** Wählt einen Ordner in der echten Ordnerauswahl und prüft die erste Sicherung. */
     @Test fun dailyBackup() {
         runBlocking { repo.save(Todo(title = "Paket abholen")) }
@@ -463,10 +476,7 @@ class AppTest {
             tap(By.text("Ohne Passwort"))
             find(By.pkg(Pattern.compile(".*documentsui")))
             shot("43-ordnerauswahl")
-            if (!device.hasObject(By.text("Sicherung"))) tap(By.text("Documents"))
-            tap(By.text("Sicherung"))
-            tap(By.text(Pattern.compile("use this folder", Pattern.CASE_INSENSITIVE)))
-            tap(By.text(Pattern.compile("allow", Pattern.CASE_INSENSITIVE)))
+            chooseBackupFolder()
             until("gesichert") { context.app.autoBackup.state.value.lastAt > 0 }
             assertTrue(!context.app.autoBackup.state.value.failed)
             shot("44-taegliche-sicherung")
@@ -475,6 +485,21 @@ class AppTest {
             // Am selben Tag wird dieselbe Datei überschrieben.
             runBlocking { context.app.autoBackup.run() }
             assertEquals(1, files().size)
+
+            // Später mit Passwort: Die alte, lesbare Datei bleibt liegen, und die App sagt das.
+            tap(By.text("Täglich automatisch sichern"))
+            until("ausgeschaltet") { context.app.autoBackup.state.value.folder == null }
+            tap(By.text("Täglich automatisch sichern"))
+            find(By.text("Mit Passwort schützen?"))
+            enterPasswords("Sommer 2026!")
+            tap(By.text("Weiter"))
+            find(By.pkg(Pattern.compile(".*documentsui")))
+            chooseBackupFolder()
+            until("verschlüsselt gesichert") { context.app.autoBackup.state.value.run { encrypted && lastAt > 0 } }
+            find(By.text("Ältere Sicherungen im Ordner"))
+            shot("45-aeltere-sicherungen")
+            tap(By.text("Verstanden"))
+            assertEquals(2, files().size)
         } finally {
             runBlocking { context.app.autoBackup.disable() }
             device.executeShellCommand("rm -r /sdcard/Documents/Sicherung")
@@ -543,5 +568,97 @@ class AppTest {
         tap(done)
         until("erledigt") { open().isEmpty() }
         device.pressBack()
+    }
+
+    /** Tippt in den Dialog mit [title]; das Formular dahinter hat oft gleichnamige Knöpfe. */
+    private fun tapInDialog(title: String, button: String) {
+        var root = find(By.text(title))
+        while (true) root = root.parent ?: break
+        val target = root.findObject(By.text(button))
+        assertNotNull("Nicht im Dialog: $button", target)
+        target.click()
+        assertTrue("Dialog bleibt offen: $title", device.wait(Until.gone(By.text(title)), 5_000))
+    }
+
+    @Test fun unsavedInputIsNotLostByAccident() {
+        start(MainActivity::class.java)
+        tap(By.desc("Neues Todo"))
+        find(By.clazz("android.widget.EditText")).text = "Paket abholen"
+        device.pressBack() // Tastatur schließen
+        Thread.sleep(1_000)
+        // Über der Eingabe daneben tippen.
+        device.click(device.displayWidth / 2, find(By.text("Neues Todo").clazz("android.widget.TextView")).visibleBounds.top / 2)
+        find(By.text("Änderungen verwerfen?"))
+        shot("50-verwerfen")
+        tapInDialog("Änderungen verwerfen?", "Weiter bearbeiten")
+        find(By.text("Paket abholen"))
+
+        // Der Reiter schließt die Tastatur, sonst ginge „Zurück“ an sie.
+        tap(By.textStartsWith("Wiederholen"))
+        Thread.sleep(1_000)
+        device.pressBack()
+        tapInDialog("Änderungen verwerfen?", "Verwerfen")
+        find(By.desc("Neues Todo"))
+        assertTrue(open().isEmpty())
+    }
+
+    @Test fun doneTodayKeepsChanges() {
+        val zone = ZoneId.systemDefault()
+        runBlocking { repo.save(Care.blank(Area.HOUSE, LocalDate.now(zone), zone).copy(title = "Filter wechseln")) }
+        start(MainActivity::class.java)
+        tap(By.text("Haus & Auto"))
+        tap(By.text("Filter wechseln"))
+        find(By.text("Wartung bearbeiten"))
+        find(By.clazz("android.widget.EditText")).text = "Filter in der Küche wechseln"
+        repeat(8) {
+            if (!device.hasObject(By.text("Heute erledigt"))) {
+                device.swipe(device.displayWidth / 2, device.displayHeight * 7 / 10, device.displayWidth / 2, device.displayHeight * 4 / 10, 30)
+            }
+        }
+        shot("51-heute-erledigt")
+        tap(By.text("Heute erledigt"))
+        val history = { runBlocking { repo.dao.careHistoryFlow().first() } }
+        until("erledigt") { history().size == 1 }
+        assertEquals("Filter in der Küche wechseln", history().single().title)
+        assertEquals("Filter in der Küche wechseln", open().single().title)
+    }
+
+    @Test fun deletingTemplateAsks() {
+        runBlocking { repo.saveTemplate(Template(name = "Testvorlage", text = "x", inWidget = false)) }
+        val exists = { runBlocking { repo.dao.templates().any { it.name == "Testvorlage" } } }
+        start(MainActivity::class.java)
+        tap(By.text("Vorlagen"))
+        tap(By.desc("Testvorlage bearbeiten"))
+        tap(By.text("Löschen"))
+        find(By.text("Vorlage löschen?"))
+        shot("52-vorlage-loeschen")
+        tapInDialog("Vorlage löschen?", "Abbrechen")
+        assertTrue(exists())
+        tap(By.text("Löschen"))
+        tapInDialog("Vorlage löschen?", "Löschen")
+        until("gelöscht") { !exists() }
+    }
+
+    /** Lehnt die Frage von Android ab und kommt über den Hinweis in die Einstellungen. */
+    @Test fun blockedNotificationsAreMentioned() {
+        assumeTrue("Braucht den Durchgang ohne Benachrichtigungen", blocked)
+        val hint = By.text("Benachrichtigungen sind aus, du wirst nicht erinnert.")
+        runBlocking { repo.save(Todo(title = "Paket abholen")) }
+        start(MainActivity::class.java)
+        tap(By.res(Pattern.compile(".*:id/permission_deny.*")))
+        find(By.text("Paket abholen"))
+        // Ohne Todo mit Erinnerung fehlt nichts.
+        assertTrue(!device.hasObject(hint))
+        runBlocking { repo.save(Todo(title = "Tee abgießen", dueAt = System.currentTimeMillis() + 3_600_000)) }
+        find(hint)
+        shot("53-benachrichtigungen-aus")
+        tap(By.text("Einschalten"))
+        find(By.pkg("com.android.settings"))
+        shot("54-einstellungen")
+
+        allowNotifications()
+        device.pressBack()
+        find(By.text("Tee abgießen"))
+        assertTrue(device.wait(Until.gone(hint), 5_000))
     }
 }
