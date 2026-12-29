@@ -1,6 +1,10 @@
 package io.github.mirkanyorulmaz.todo
 
+import android.app.AlarmManager
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
+import io.github.mirkanyorulmaz.todo.data.AppDatabase
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Merge
@@ -11,7 +15,9 @@ import io.github.mirkanyorulmaz.todo.data.Snapshot
 import io.github.mirkanyorulmaz.todo.data.Todo
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -21,6 +27,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** Der ganze Schreibweg samt Datenbank. */
@@ -193,5 +200,27 @@ class RepoTest {
         // Doppelte Kennung: die Datenbank lehnt ab, nachdem schon gelöscht wurde.
         assertTrue(runCatching { repo.merge { Snapshot(listOf(twin, twin.copy(id = 51))) } }.isFailure)
         assertEquals(before, repo.snapshot())
+    }
+
+    /** Scheitert der Verlaufseintrag, darf auch die Serie nicht weiterrücken. */
+    @Test fun completingIsAllOrNothing() = run {
+        repo.save(Todo(title = "Müll", dueAt = System.currentTimeMillis() + hour, repeat = RepeatRule(RepeatUnit.DAYS)))
+        val before = repo.snapshot()
+        val file = ApplicationProvider.getApplicationContext<Context>().getDatabasePath(AppDatabase.NAME).path
+        SQLiteDatabase.openDatabase(file, null, SQLiteDatabase.OPEN_READWRITE).use {
+            it.execSQL("CREATE TRIGGER fail BEFORE INSERT ON todos WHEN NEW.doneAt IS NOT NULL BEGIN SELECT RAISE(ABORT, 'voll'); END")
+        }
+        val todo = before.todos.single()
+        assertTrue(runCatching { repo.complete(todo.id, todo.dueAt) }.isFailure)
+        assertEquals(before, repo.snapshot())
+    }
+
+    @Test fun closingTheScreenDoesNotStopSaving() = runBlocking {
+        val alarms = shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(AlarmManager::class.java))
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { repo.save(Todo(title = "Tee", dueAt = System.currentTimeMillis() + hour)) }
+        job.cancel()
+        job.join()
+        assertEquals(listOf("Tee"), repo.dao.open().map { it.title })
+        assertNotNull(alarms.peekNextScheduledAlarm())
     }
 }

@@ -7,8 +7,10 @@ import io.github.mirkanyorulmaz.todo.data.Schedule.anchored
 import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import io.github.mirkanyorulmaz.todo.widget.Widgets
 import java.time.ZoneId
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** Einziger Schreibweg für App, Widgets und Benachrichtigungen. */
 class Repo(private val context: Context) {
@@ -114,17 +116,14 @@ class Repo(private val context: Context) {
 
     /** Ersetzt den Bestand durch das Ergebnis von [combine], ganz oder gar nicht. */
     suspend fun merge(combine: (Snapshot) -> Snapshot) = change {
-        val before = db.withTransaction {
-            val before = read()
-            val after = combine(before)
-            dao.deleteTodos()
-            dao.deleteTemplates()
-            dao.deleteTombstones()
-            dao.insertTodos(after.todos)
-            dao.insertTemplates(after.templates)
-            dao.bury(after.deleted)
-            before
-        }
+        val before = read()
+        val after = combine(before)
+        dao.deleteTodos()
+        dao.deleteTemplates()
+        dao.deleteTombstones()
+        dao.insertTodos(after.todos)
+        dao.insertTemplates(after.templates)
+        dao.bury(after.deleted)
         before.todos.forEach { Reminders.cancel(context, it.id) }
     }
 
@@ -137,10 +136,13 @@ class Repo(private val context: Context) {
     /** Meldet fällige Todos, plant den nächsten Alarm und zeichnet die Widgets neu. */
     suspend fun sync() = change { }
 
-    private suspend fun <T> change(block: suspend () -> T): T = lock.withLock {
-        val result = block()
-        Reminders.sweep(context, dao.open())
-        Widgets.refresh(context)
-        result
+    /** Speichert [block] ganz oder gar nicht. Läuft zu Ende, auch wenn der Bildschirm inzwischen geschlossen wird. */
+    private suspend fun <T> change(block: suspend () -> T): T = withContext(NonCancellable) {
+        lock.withLock {
+            val result = db.withTransaction { block() }
+            Reminders.sweep(context, dao.open())
+            Widgets.refresh(context)
+            result
+        }
     }
 }
