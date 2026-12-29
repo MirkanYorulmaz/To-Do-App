@@ -45,6 +45,7 @@ import io.github.mirkanyorulmaz.todo.app
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
+import io.github.mirkanyorulmaz.todo.data.LastChoice
 import io.github.mirkanyorulmaz.todo.data.Limits
 import io.github.mirkanyorulmaz.todo.data.QuickTime
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
@@ -53,6 +54,7 @@ import io.github.mirkanyorulmaz.todo.data.Schedule
 import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.TemplateTiming
 import io.github.mirkanyorulmaz.todo.data.Todo
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -83,6 +85,18 @@ class EditorActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /** Ein neues, leeres Todo, also weder ein vorhandenes noch eines aus einer Vorlage. */
+    private val blank get() = intent.getLongExtra(ID, 0) == 0L && intent.getLongExtra(TEMPLATE_ID, 0) == 0L
+
+    /** Der Termin ist ein Vorschlag und kein fester Tag aus dem Kalender. */
+    private val suggestsTime get() = blank && !intent.hasExtra(DAY)
+
+    /** Wie beim letzten neuen Todo, außer der Knopf im Widget gibt die Zeit vor. */
+    private val suggested by lazy {
+        val last = app.settings.last
+        intent.getStringExtra(QUICK)?.let { last.copy(quick = QuickTime.valueOf(it), minutes = null, time = null) } ?: last
     }
 
     /** Führt die Änderung aus und schließt erst danach, damit nichts verloren geht. */
@@ -168,12 +182,14 @@ class EditorActivity : ComponentActivity() {
             val id = intent.getLongExtra(ID, 0)
             val templateId = intent.getLongExtra(TEMPLATE_ID, 0)
             val day = intent.getLongExtra(DAY, NO_DAY).takeIf { it != NO_DAY }?.let(LocalDate::ofEpochDay)
-            val quick = intent.getStringExtra(QUICK)?.let { QuickTime.valueOf(it) } ?: QuickTime.NONE
             value = (if (id != 0L) app.repo.dao.get(id) else null)
                 ?: (if (templateId != 0L) app.repo.dao.template(templateId) else null)
                     ?.let { Schedule.fromTemplate(it, now, zone) }
                 ?: intent.getStringExtra(CARE)?.let { Care.blank(Area.valueOf(it), LocalDate.now(zone), zone) }
-                ?: Todo(title = "", dueAt = day?.let { Schedule.withDate(null, it, now, zone) } ?: quick.resolve(now, zone))
+                ?: suggested.let {
+                    val due = if (day != null) Schedule.withDate(null, day, now, zone) else it.due(now, zone)
+                    Todo(title = "", dueAt = due, leadMinutes = it.leadMinutes, vibrate = it.vibrate)
+                }
         }
         initial?.let {
             if (it.area == Area.NONE) NormalTodo(it) else EditCare(it)
@@ -184,11 +200,24 @@ class EditorActivity : ComponentActivity() {
     private fun ColumnScope.NormalTodo(initial: Todo) {
         val templates by app.repo.dao.templatesFlow().collectAsStateWithLifecycle(emptyList())
         TodoForm(
-            initial, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf), intent.getBooleanExtra(VOICE, false), templates, zone,
+            initial, suggested.quick.takeIf { suggestsTime }, suggested.minutes.takeIf { suggestsTime }, dayChosen = !suggestsTime,
+            intent.getBooleanExtra(VOICE, false), templates, zone,
             onTemplate = ::choose, onCancel = ::finish, onUnsaved = { unsaved = it },
             onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
-            onSave = { closeAfter { save(it, initial) } },
+            onSave = { todo, quick, minutes ->
+                if (blank) remember(todo, quick, minutes)
+                closeAfter { save(todo, initial) }
+            },
         )
+    }
+
+    /** Für das nächste neue Todo. Wiederholung und Notiz gehören nur zu diesem einen. */
+    private fun remember(todo: Todo, quick: QuickTime?, minutes: Int?) {
+        val time = todo.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone).run { hour * 60 + minute } }
+        val chosen = LastChoice(quick, minutes, time.takeIf { quick == null && minutes == null }, todo.leadMinutes, todo.vibrate)
+        // Den Tag hat der Kalender vorgegeben, das sagt nichts über die gewohnte Zeit.
+        app.settings.last =
+            if (suggestsTime) chosen else app.settings.last.copy(leadMinutes = todo.leadMinutes, vibrate = todo.vibrate)
     }
 
     @Composable
@@ -339,9 +368,9 @@ class EditorActivity : ComponentActivity() {
         private fun intent(context: Context, uri: String) =
             Intent(context, EditorActivity::class.java).setData("todo://$uri".toUri())
 
-        /** Ohne andere Wahl ist heute vorausgewählt, eine Stunde ab jetzt; „Ohne Zeit“ macht daraus eine Notiz. */
-        fun new(context: Context, quick: QuickTime = QuickTime.HOUR_1): Intent =
-            intent(context, "new/${quick.name}").putExtra(QUICK, quick.name)
+        /** Ohne [quick] gilt die Zeitwahl des letzten neuen Todos, beim ersten Mal eine Stunde ab jetzt. */
+        fun new(context: Context, quick: QuickTime? = null): Intent =
+            intent(context, "new/${quick?.name.orEmpty()}").apply { quick?.let { putExtra(QUICK, it.name) } }
 
         /** Neues Todo an einem Kalendertag. */
         fun on(context: Context, day: LocalDate): Intent = intent(context, "day/$day").putExtra(DAY, day.toEpochDay())
@@ -349,7 +378,7 @@ class EditorActivity : ComponentActivity() {
         fun newCare(context: Context, area: Area): Intent = intent(context, "care/${area.name}").putExtra(CARE, area.name)
 
         /** Öffnet die Eingabe und hört sofort zu. */
-        fun speak(context: Context): Intent = intent(context, "speak").putExtra(VOICE, true).putExtra(QUICK, QuickTime.HOUR_1.name)
+        fun speak(context: Context): Intent = intent(context, "speak").putExtra(VOICE, true)
 
         fun edit(context: Context, id: Long): Intent = intent(context, "edit/$id").putExtra(ID, id)
 
