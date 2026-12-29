@@ -42,6 +42,7 @@ import io.github.mirkanyorulmaz.todo.app
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
+import io.github.mirkanyorulmaz.todo.data.Limits
 import io.github.mirkanyorulmaz.todo.data.QuickTime
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -201,13 +202,13 @@ class EditorActivity : ComponentActivity() {
         Text(if (t.id == 0L) "Neue Vorlage" else "Vorlage bearbeiten", style = MaterialTheme.typography.titleMedium)
         FormFields {
             OutlinedTextField(
-                value = t.name, onValueChange = { t = t.copy(name = it) }, singleLine = true,
+                value = t.name, onValueChange = { t = t.copy(name = it.take(Limits.TITLE)) }, singleLine = true,
                 label = { Text("Name der Vorlage") },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
-                value = t.text, onValueChange = { t = t.copy(text = it) },
+                value = t.text, onValueChange = { t = t.copy(text = it.take(Limits.TITLE)) },
                 label = { Text("Text des Todos") }, placeholder = { Text(t.name) },
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),

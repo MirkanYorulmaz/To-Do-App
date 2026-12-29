@@ -2,8 +2,6 @@ package io.github.mirkanyorulmaz.todo.data
 
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
-import java.time.LocalDate
-import java.time.ZoneOffset
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -29,23 +27,23 @@ object BackupFile {
     private const val VERSION = 1
     const val MAX_BYTES = 20 * 1024 * 1024
     private const val MAX_ITEMS = 50_000
-    private const val MAX_TITLE = 10_000
-    private const val MAX_NOTE = 100_000
     private val uuidPattern = Regex("[0-9a-f-]{32,36}")
-    private val dates = millis(1900)..millis(2200)
-    private val leads = 0L..1000L * 1440
+    private val dates = Limits.dates
+    private val leads = 0L..Limits.LEAD
 
-    private fun millis(year: Int) = LocalDate.of(year, 1, 1).atStartOfDay().toInstant(ZoneOffset.UTC).toEpochMilli()
-
+    /** @throws BackupException mit [BackupError.TOO_BIG], wenn sich die Datei nicht wieder einlesen ließe. */
     fun write(data: Snapshot, createdAt: Long, key: BackupKey? = null): String {
+        if (maxOf(data.todos.size, data.templates.size, data.deleted.size) > MAX_ITEMS) throw BackupException(BackupError.TOO_BIG)
         val uuids = data.todos.associate { it.id to it.uuid }
         val json = JSONObject()
             .put("format", FORMAT).put("version", VERSION).put("createdAt", createdAt)
-            .put("todos", JSONArray(data.todos.map { write(it, uuids) }))
-            .put("templates", JSONArray(data.templates.map(::write)))
+            .put("todos", JSONArray(data.todos.map { write(Limits.fit(it), uuids) }))
+            .put("templates", JSONArray(data.templates.map { write(Limits.fit(it)) }))
             .put("deleted", JSONArray(data.deleted.map { JSONObject().put("uuid", it.uuid).put("deletedAt", it.deletedAt) }))
             .toString()
-        return if (key == null) json else BackupCrypto.seal(json, key)
+        val text = if (key == null) json else BackupCrypto.seal(json, key)
+        if (text.toByteArray().size > MAX_BYTES) throw BackupException(BackupError.TOO_BIG)
+        return text
     }
 
     // put lässt Angaben ohne Wert weg.
@@ -112,7 +110,7 @@ object BackupFile {
         // Ohne Termin gibt es nichts zu wiederholen.
         if (dueAt == null && repeat.repeats) invalid()
         return Todo(
-            id = id, uuid = t.uuid(), title = t.text("title", MAX_TITLE), note = t.text("note", MAX_NOTE), dueAt = dueAt,
+            id = id, uuid = t.uuid(), title = t.text("title", Limits.TITLE), note = t.text("note", Limits.NOTE), dueAt = dueAt,
             seriesStart = t.numberOrNull("seriesStart", dates), repeat = repeat,
             leadMinutes = t.numberOrNull("leadMinutes", leads)?.toInt(), snoozedUntil = t.numberOrNull("snoozedUntil", dates),
             updatedAt = t.number("updatedAt", dates), doneAt = t.numberOrNull("doneAt", dates),
@@ -124,8 +122,8 @@ object BackupFile {
     private fun template(t: JSONObject, id: Long): Template {
         val timing = t.choice<TemplateTiming>("timing")
         return Template(
-            id = id, uuid = t.uuid(), name = t.text("name", MAX_TITLE), text = t.text("text", MAX_TITLE),
-            note = t.text("note", MAX_NOTE), timing = timing,
+            id = id, uuid = t.uuid(), name = t.text("name", Limits.TITLE), text = t.text("text", Limits.TITLE),
+            note = t.text("note", Limits.NOTE), timing = timing,
             minutes = t.number("minutes", if (timing == TemplateTiming.AT_TIME) 0L..1439 else leads.first..2 * leads.last).toInt(),
             repeat = rule(t), dayOfMonth = t.number("dayOfMonth", 1L..31).toInt(),
             leadMinutes = t.numberOrNull("leadMinutes", leads)?.toInt(), instant = t.flag("instant"),

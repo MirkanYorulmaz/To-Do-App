@@ -103,7 +103,7 @@ class Repo(private val context: Context) {
         dao.clearDone()
     }
 
-    suspend fun saveTemplate(template: Template) = change { dao.upsertTemplate(template.copy(modifiedAt = now)) }
+    suspend fun saveTemplate(template: Template) = change { dao.upsertTemplate(Limits.fit(template).copy(modifiedAt = now)) }
 
     suspend fun deleteTemplate(id: Long) = change {
         dao.template(id)?.let { bury(listOf(it.uuid)) }
@@ -130,7 +130,7 @@ class Repo(private val context: Context) {
 
     private suspend fun read() = Snapshot(dao.all(), dao.templates(), dao.tombstones())
 
-    private suspend fun put(todo: Todo) = dao.upsert(todo.copy(modifiedAt = now))
+    private suspend fun put(todo: Todo) = dao.upsert(Limits.fit(todo).copy(modifiedAt = now))
 
     private suspend fun bury(uuids: List<String>) = dao.bury(uuids.map { Tombstone(it, now) })
 

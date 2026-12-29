@@ -84,6 +84,8 @@ fun BackupSection(snackbar: SnackbarHostState) {
                 withContext(Dispatchers.IO) { block() }
             } catch (_: IOException) {
                 "Die Datei ließ sich nicht lesen oder schreiben."
+            } catch (e: BackupException) {
+                e.error.text
             } catch (_: SecurityException) {
                 "Kein Zugriff auf diesen Speicherort."
             } finally {
