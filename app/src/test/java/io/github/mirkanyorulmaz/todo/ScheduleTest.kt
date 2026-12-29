@@ -78,6 +78,19 @@ class ScheduleTest {
         assertNull(Schedule.nextReminder(todo.copy(leadMinutes = null), t("2026-12-25T08:00"), zone))
     }
 
+    /** Erinnert wird an jeden Termin einzeln, auch wenn sich die Vorläufe überschneiden. */
+    @Test fun leadLongerThanInterval() {
+        val due = t("2027-01-08T09:00")
+        val todo = Todo(
+            title = "x", dueAt = due, seriesStart = due, repeat = RepeatRule(WEEKS), leadMinutes = 10 * 1440,
+            updatedAt = t("2027-01-01T09:00"),
+        )
+        val reminders = generateSequence(todo.updatedAt) { Schedule.nextReminder(todo, it, zone) }.drop(1).take(4)
+        assertEquals(
+            listOf("2027-01-05T09:00", "2027-01-08T09:00", "2027-01-12T09:00", "2027-01-19T09:00"), reminders.map { s(it) }.toList(),
+        )
+    }
+
     @Test fun uncompletedSeriesStillRemindsNextDay() {
         val todo = Todo(
             title = "x", dueAt = t("2026-12-24T09:00"), seriesStart = t("2026-12-24T09:00"),
