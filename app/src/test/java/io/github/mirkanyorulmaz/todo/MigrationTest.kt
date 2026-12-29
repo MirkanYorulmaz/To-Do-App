@@ -62,6 +62,7 @@ class MigrationTest {
         assertEquals(10, todo.leadMinutes)
         assertEquals(Area.NONE, todo.area)
         assertFalse(todo.fromDone)
+        assertNull(todo.vibrate)
 
         val done = dao.get(8)!!
         assertEquals(900L, done.doneAt)

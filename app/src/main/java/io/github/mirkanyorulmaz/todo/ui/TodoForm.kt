@@ -168,14 +168,19 @@ fun ColumnScope.TodoForm(
     TitleField(title, { title = it.copy(text = it.text.take(Limits.TITLE)) }, Modifier.focusRequester(focus), onDone = ::save, onDictate = dictate)
 
     val due = todo.dueAt
-    val canRemind = due != null && !todo.repeat.withinDay
+    val canRemind = due != null
     val shown = if (tab == FormTab.REMIND && !canRemind) FormTab.WHEN else tab
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         FormTab.entries.forEach { t ->
             val value = when (t) {
                 FormTab.WHEN -> due?.let { Labels.due(it, now, zone) } ?: "Ohne Zeit"
                 FormTab.REPEAT -> Labels.repeat(todo.repeat).ifEmpty { "Einmalig" }
-                FormTab.REMIND -> if (canRemind) Labels.lead(todo.leadMinutes) else "–"
+                FormTab.REMIND -> when {
+                    !canRemind -> "–"
+                    // Mehrmals am Tag wird immer zum Termin selbst erinnert.
+                    todo.repeat.withinDay && todo.leadMinutes != null -> Labels.lead(0)
+                    else -> Labels.lead(todo.leadMinutes)
+                }
                 FormTab.NOTE -> todo.note.ifBlank { "Keine" }
             }
             TabButton(t, value, shown == t, enabled = t != FormTab.REMIND || canRemind, Modifier.weight(1f)) {
@@ -208,7 +213,10 @@ fun ColumnScope.TodoForm(
                     }
                     todo = todo.copy(repeat = rule)
                 }
-                FormTab.REMIND -> RemindTab(todo.leadMinutes) { todo = todo.copy(leadMinutes = it) }
+                FormTab.REMIND -> {
+                    RemindTab(todo.leadMinutes, todo.repeat.withinDay) { todo = todo.copy(leadMinutes = it) }
+                    if (todo.leadMinutes != null) VibrateToggle(todo.vibrate) { todo = todo.copy(vibrate = it) }
+                }
                 FormTab.NOTE -> OutlinedTextField(
                     value = todo.note, onValueChange = { todo = todo.copy(note = it.take(Limits.NOTE)) },
                     label = { Text("Notiz") }, minLines = 4,
@@ -422,7 +430,15 @@ private fun RepeatRule.switchedTo(unit: RepeatUnit) =
     if (unit == RepeatUnit.NONE) RepeatRule() else RepeatRule(unit, if (unit == RepeatUnit.MINUTES) 30 else 1, until = until, count = count)
 
 @Composable
-private fun RemindTab(lead: Int?, onChange: (Int?) -> Unit) {
+private fun RemindTab(lead: Int?, withinDay: Boolean, onChange: (Int?) -> Unit) {
+    if (withinDay) {
+        // Ein Vorlauf wäre hier oft länger als der Abstand der Termine.
+        ChipRow {
+            Choice(Labels.lead(null), lead == null) { onChange(null) }
+            Choice(Labels.lead(0), lead != null) { onChange(0) }
+        }
+        return
+    }
     val presets = listOf(null, 0, 10, 30, 60, 1440)
     var own by remember { mutableStateOf(lead !in presets) }
     ChipRow {

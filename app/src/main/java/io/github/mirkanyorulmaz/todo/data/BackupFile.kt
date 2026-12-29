@@ -49,8 +49,8 @@ object BackupFile {
     // put lässt Angaben ohne Wert weg.
     private fun write(t: Todo, uuids: Map<Long, String>) = JSONObject()
         .put("uuid", t.uuid).put("title", t.title).put("note", t.note).put("dueAt", t.dueAt).put("seriesStart", t.seriesStart)
-        .put("repeat", write(t.repeat)).put("leadMinutes", t.leadMinutes).put("snoozedUntil", t.snoozedUntil)
-        .put("updatedAt", t.updatedAt).put("doneAt", t.doneAt).put("series", t.seriesId?.let { uuids[it].orEmpty() })
+        .put("repeat", write(t.repeat)).put("leadMinutes", t.leadMinutes).put("vibrate", t.vibrate)
+        .put("snoozedUntil", t.snoozedUntil).put("updatedAt", t.updatedAt).put("doneAt", t.doneAt).put("series", t.seriesId?.let { uuids[it].orEmpty() })
         .put("area", t.area.name).put("fromDone", t.fromDone).put("modifiedAt", t.modifiedAt)
 
     private fun write(t: Template) = JSONObject()
@@ -112,7 +112,10 @@ object BackupFile {
         return Todo(
             id = id, uuid = t.uuid(), title = t.text("title", Limits.TITLE), note = t.text("note", Limits.NOTE), dueAt = dueAt,
             seriesStart = t.numberOrNull("seriesStart", dates), repeat = repeat,
-            leadMinutes = t.numberOrNull("leadMinutes", leads)?.toInt(), snoozedUntil = t.numberOrNull("snoozedUntil", dates),
+            leadMinutes = t.numberOrNull("leadMinutes", leads)?.toInt(),
+            // Fehlt auch in Sicherungen älterer Versionen.
+            vibrate = if (t.has("vibrate")) t.flag("vibrate") else null,
+            snoozedUntil = t.numberOrNull("snoozedUntil", dates),
             updatedAt = t.number("updatedAt", dates), doneAt = t.numberOrNull("doneAt", dates),
             seriesId = if (t.has("series")) ids[t.text("series", 36)] ?: Merge.NO_SERIES else null,
             area = t.choice<Area>("area"), fromDone = t.flag("fromDone"), modifiedAt = t.number("modifiedAt", dates),

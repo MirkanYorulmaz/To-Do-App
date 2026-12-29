@@ -26,7 +26,6 @@ import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.ThemeColor
 import io.github.mirkanyorulmaz.todo.data.ThemeMode
 import io.github.mirkanyorulmaz.todo.data.Todo
-import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import io.github.mirkanyorulmaz.todo.ui.MainActivity
 import io.github.mirkanyorulmaz.todo.ui.SettingsActivity
 import java.io.File
@@ -573,24 +572,38 @@ class AppTest {
         device.pressBack()
     }
 
-    /** Umschalten, während eine Erinnerung zu sehen ist: Sie bleibt stehen, und Android kennt die Vibration. */
-    @Test fun vibrationCanBeSwitched() {
+    /** Standard in den Einstellungen, eigene Wahl am Todo, und Android bekommt den passenden Kanal. */
+    @Test fun vibrationPerTodo() {
         val manager = context.getSystemService(NotificationManager::class.java)
         try {
-            runBlocking { repo.save(Todo(title = "Tee abgießen", dueAt = System.currentTimeMillis() + 3_000)) }
-            until("erinnert") { manager.activeNotifications.isNotEmpty() }
-            // Direkt, denn die eingeblendete Erinnerung verdeckt in der App den Knopf „Einstellungen“.
             start(SettingsActivity::class.java)
             tap(By.text("Vibrieren"))
-            // Beim Umschalten gibt es kurz den alten und den neuen Kanal.
-            until("vibriert") { manager.notificationChannels.singleOrNull()?.shouldVibrate() == true }
-            shot("55-vibrieren")
-            Thread.sleep(1_000)
-            assertEquals(manager.notificationChannels.single().id, manager.activeNotifications.single().notification.channelId)
+            until("Standard an") { context.app.settings.vibrate.value }
+            shot("55-vibrieren-standard")
+
+            runBlocking { repo.save(Todo(title = "Tee abgießen", dueAt = System.currentTimeMillis() + 3_600_000)) }
+            start(MainActivity::class.java)
+            tap(By.text("Tee abgießen"))
+            tap(By.textStartsWith("Erinnern"))
             tap(By.text("Vibrieren"))
-            until("vibriert nicht") { manager.notificationChannels.singleOrNull()?.shouldVibrate() == false }
+            shot("56-vibrieren-todo")
+            tap(By.text("Speichern"))
+            until("eigene Wahl") { open().singleOrNull()?.vibrate == false }
+
+            runBlocking {
+                val still = open().single()
+                repo.save(still.copy(dueAt = System.currentTimeMillis() + 3_000))
+                repo.save(Todo(title = "Herd ausschalten", dueAt = System.currentTimeMillis() + 3_000))
+            }
+            // Zur Sammlung von Android gehört noch eine eigene Benachrichtigung.
+            fun shown() = manager.activeNotifications.filter { n -> open().any { it.id.toInt() == n.id } }
+            until("erinnert") { shown().size == 2 }
+            shown().forEach { n ->
+                val todo = open().single { it.id.toInt() == n.id }
+                assertEquals(todo.title, todo.vibrate ?: true, manager.getNotificationChannel(n.notification.channelId).shouldVibrate())
+            }
         } finally {
-            Reminders.setVibration(context, false)
+            context.app.settings.setVibrate(false)
         }
     }
 

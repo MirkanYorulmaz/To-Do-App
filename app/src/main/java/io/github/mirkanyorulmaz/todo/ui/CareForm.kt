@@ -149,6 +149,7 @@ fun ColumnScope.CareForm(
             ) { todo = todo.copy(fromDone = it) }
         }
         LeadFields(todo.leadMinutes, Care.leads) { todo = todo.copy(leadMinutes = it) }
+        if (todo.leadMinutes != null) VibrateToggle(todo.vibrate) { todo = todo.copy(vibrate = it) }
 
         SectionLabel("Notiz")
         OutlinedTextField(

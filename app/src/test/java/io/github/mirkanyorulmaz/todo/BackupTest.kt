@@ -34,6 +34,7 @@ class BackupTest {
             Todo(
                 id = 1, title = "TÜV „Golf“ 🚗", note = "Zeile 1\nZeile 2 \\ \"x\"", dueAt = at + 5, seriesStart = at,
                 repeat = RepeatRule(RepeatUnit.YEARS, 2), leadMinutes = 43_200, snoozedUntil = at + 1, updatedAt = at - 1,
+                vibrate = false,
                 area = Area.CAR, fromDone = true, modifiedAt = at,
             ),
             Todo(id = 2, title = "TÜV", dueAt = at, doneAt = at, seriesId = 1, area = Area.CAR, leadMinutes = null),
@@ -152,7 +153,7 @@ class BackupTest {
         { it.put("note", "x".repeat(100_001)) }, { it.put("dueAt", "morgen") }, { it.put("dueAt", 1.5) },
         { it.put("dueAt", Long.MAX_VALUE) }, { it.put("dueAt", Long.MIN_VALUE) }, { it.put("dueAt", JSONObject.NULL) },
         { it.remove("dueAt") }, { it.put("leadMinutes", -1) }, { it.put("leadMinutes", Int.MAX_VALUE) },
-        { it.put("area", "BOAT") }, { it.put("area", 1) }, { it.put("fromDone", "true") }, { it.put("modifiedAt", Long.MAX_VALUE) },
+        { it.put("area", "BOAT") }, { it.put("area", 1) }, { it.put("fromDone", "true") }, { it.put("vibrate", 1) }, { it.put("modifiedAt", Long.MAX_VALUE) },
         { it.remove("repeat") }, { it.put("repeat", JSONArray()) }, { it.put("series", 1) },
         { it.getJSONObject("repeat").put("interval", 0) }, { it.getJSONObject("repeat").put("interval", -5) },
         { it.getJSONObject("repeat").put("interval", 1000) }, { it.getJSONObject("repeat").put("weekdays", 128) },

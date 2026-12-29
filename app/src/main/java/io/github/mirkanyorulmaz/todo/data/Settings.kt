@@ -42,6 +42,16 @@ class Settings(context: Context) {
     private val state = MutableStateFlow(Look.of(prefs.getString("color", null), prefs.getString("mode", null)))
     val look: StateFlow<Look> = state.asStateFlow()
 
+    private val vibrateState = MutableStateFlow(prefs.getBoolean("vibrate", false))
+
+    /** Gilt für alle Todos, bei denen nichts anderes gewählt ist. */
+    val vibrate: StateFlow<Boolean> = vibrateState.asStateFlow()
+
+    fun setVibrate(on: Boolean) {
+        prefs.edit { putBoolean("vibrate", on) }
+        vibrateState.value = on
+    }
+
     private val ideaPrefs = context.getSharedPreferences("idea_uses", Context.MODE_PRIVATE)
 
     /** Wie oft ein Vorschlag auf diesem Handy eingetragen wurde, nach Titel. */

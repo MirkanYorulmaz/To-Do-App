@@ -43,6 +43,8 @@ data class Todo(
     @Embedded(prefix = "repeat_") val repeat: RepeatRule = RepeatRule(),
     /** Vorlauf der Erinnerung in Minuten, null = keine Erinnerung. */
     val leadMinutes: Int? = 0,
+    /** Vibriert die Erinnerung? null = wie in den Einstellungen gewählt. */
+    val vibrate: Boolean? = null,
     val snoozedUntil: Long? = null,
     val updatedAt: Long = 0,
     val doneAt: Long? = null,
