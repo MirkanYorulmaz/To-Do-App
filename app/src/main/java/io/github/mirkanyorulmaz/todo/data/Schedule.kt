@@ -105,27 +105,28 @@ object Schedule {
         return occurrences(todo.seriesStart ?: due, todo.repeat, zone, from = after).firstOrNull { it > after }
     }
 
-    /** Erinnerungszeiten der noch offenen Termine, aufsteigend und vollständig ab [after]. */
-    private fun reminders(todo: Todo, after: Long, zone: ZoneId): Sequence<Long> {
-        val due = todo.dueAt ?: return emptySequence()
-        val lead = todo.leadMinutes ?: return emptySequence()
-        if (todo.doneAt != null) return emptySequence()
-        val leadMillis = if (todo.repeat.withinDay) 0 else lead * MINUTE
+    /** Nächste Erinnerung an einen Termin nach [after], ohne die verschobene. */
+    private fun nextPlanned(todo: Todo, after: Long, zone: ZoneId): Long? {
+        val due = todo.dueAt ?: return null
+        val minutes = todo.leadMinutes ?: return null
+        val lead = if (todo.repeat.withinDay) 0 else minutes * MINUTE
         val dates =
             if (todo.repeat.repeats) {
                 occurrences(todo.seriesStart ?: due, todo.repeat, zone, from = maxOf(due, after)).dropWhile { it < due }
             } else {
                 sequenceOf(due)
             }
-        return dates
-            // Liegt der Vorlauf schon in der Vergangenheit, wird zum Termin selbst erinnert.
-            .map { if (it - leadMillis > todo.updatedAt) it - leadMillis else it }
-            .filter { it > todo.updatedAt }
+        val from = maxOf(after, todo.updatedAt)
+        val ahead = dates.map { it - lead }.firstOrNull { it > from }
+        // Liegt der Vorlauf schon in der Vergangenheit, wird zum Termin selbst erinnert.
+        val atDue = dates.takeWhile { it - lead <= todo.updatedAt }.firstOrNull { it > from }
+        // Bei langem Vorlauf kann ein späterer Termin zuerst an der Reihe sein.
+        return listOfNotNull(ahead, atDue).minOrNull()
     }
 
     fun nextReminder(todo: Todo, after: Long, zone: ZoneId): Long? {
-        val snooze = todo.snoozedUntil?.takeIf { it > after && todo.doneAt == null }
-        return listOfNotNull(snooze, reminders(todo, after, zone).firstOrNull { it > after }).minOrNull()
+        if (todo.doneAt != null) return null
+        return listOfNotNull(todo.snoozedUntil?.takeIf { it > after }, nextPlanned(todo, after, zone)).minOrNull()
     }
 
     /** War im Zeitraum ([from], [to]] eine Erinnerung fällig? */
