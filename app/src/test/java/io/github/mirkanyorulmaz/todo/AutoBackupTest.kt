@@ -40,7 +40,10 @@ class FakeDocuments : DocumentsProvider() {
     override fun onCreate() = true
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(emptyArray())
     override fun queryDocument(id: String, projection: Array<out String>?): Cursor = MatrixCursor(emptyArray())
-    override fun queryChildDocuments(id: String, projection: Array<out String>?, order: String?): Cursor = MatrixCursor(emptyArray())
+    override fun queryChildDocuments(id: String, projection: Array<out String>?, order: String?): Cursor {
+        if (broken) throw FileNotFoundException(id)
+        return MatrixCursor(arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)).apply { dir.list()!!.forEach { addRow(arrayOf(it)) } }
+    }
     override fun isChildDocument(parent: String, id: String) = true
 
     override fun createDocument(parent: String, mime: String, name: String): String {
@@ -179,5 +182,25 @@ class AutoBackupTest {
         assertTrue(app.getSystemService(JobScheduler::class.java).allPendingJobs.isEmpty())
         app.autoBackup.run()
         assertEquals(1, files.size)
+    }
+
+    @Test fun olderFilesAreReportedWithPassword() = run {
+        File(FakeDocuments.dir, "urlaub.jpg").createNewFile()
+        assertFalse(app.autoBackup.enable(folder, "sehr geheim"))
+        app.autoBackup.disable()
+        files.forEach { it.delete() }
+
+        assertFalse(app.autoBackup.enable(folder, null))
+        app.autoBackup.disable()
+        val before = files.map { it.name to it.readText() }
+        assertTrue(app.autoBackup.enable(folder, "sehr geheim"))
+        // Nur ein Hinweis, gelöscht oder geändert wird nichts.
+        before.forEach { (name, text) -> assertEquals(text, File(FakeDocuments.dir, name).readText()) }
+    }
+
+    @Test fun unreadableFolderDoesNotCrash() = run {
+        FakeDocuments.broken = true
+        assertFalse(app.autoBackup.enable(folder, "sehr geheim"))
+        assertTrue(app.autoBackup.state.value.failed)
     }
 }

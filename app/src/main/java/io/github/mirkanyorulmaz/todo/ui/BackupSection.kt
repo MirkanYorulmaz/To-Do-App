@@ -67,6 +67,7 @@ fun BackupSection(snackbar: SnackbarHostState) {
     var locked by remember { mutableStateOf<String?>(null) }
     var wrongPassword by remember { mutableStateOf(false) }
     var loaded by remember { mutableStateOf<Backup?>(null) }
+    var olderFiles by remember { mutableStateOf(false) }
 
     fun say(text: String) {
         scope.launch {
@@ -149,7 +150,7 @@ fun BackupSection(snackbar: SnackbarHostState) {
         if (folder == null) return@rememberLauncherForActivityResult
         work {
             if (pending == null) return@work "Das hat nicht geklappt. Bitte noch einmal einschalten."
-            app.autoBackup.enable(folder, pending.ifEmpty { null })
+            olderFiles = app.autoBackup.enable(folder, pending.ifEmpty { null })
             if (app.autoBackup.state.value.failed) "In diesen Ordner kann die App nicht schreiben." else "Tägliche Sicherung eingeschaltet"
         }
     }
@@ -200,6 +201,20 @@ fun BackupSection(snackbar: SnackbarHostState) {
                 }
             }
         }
+    }
+
+    if (olderFiles) {
+        AlertDialog(
+            onDismissRequest = { olderFiles = false },
+            title = { Text("Ältere Sicherungen im Ordner") },
+            text = {
+                Text(
+                    "Das Passwort schützt nur neue Dateien. In diesem Ordner liegen noch ältere Sicherungen. " +
+                        "Wurden sie ohne Passwort angelegt, kann sie jeder lesen. Lösche sie bei Bedarf in deiner Dateiverwaltung.",
+                )
+            },
+            confirmButton = { TextButton(onClick = { olderFiles = false }) { Text("Verstanden") } },
+        )
     }
 
     locked?.let { text ->

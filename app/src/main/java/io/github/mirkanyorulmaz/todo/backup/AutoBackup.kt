@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Bundle
 import android.provider.DocumentsContract
 import android.util.Log
 import androidx.core.content.edit
@@ -50,12 +51,29 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
         failed = prefs.getBoolean(FAILED, false),
     )
 
-    /** Schaltet ein und sichert sofort einmal. Rechnet den Schlüssel aus, also nicht im UI-Thread aufrufen. */
-    suspend fun enable(folder: Uri, password: String?) {
+    /**
+     * Schaltet ein und sichert sofort einmal. Rechnet den Schlüssel aus, also nicht im UI-Thread aufrufen.
+     * Liefert true, wenn trotz Passwort noch ältere Sicherungen im Ordner liegen, die ungeschützt sein könnten.
+     */
+    suspend fun enable(folder: Uri, password: String?): Boolean {
         val key = password?.let(BackupKey::create)
+        val older = key != null && hasBackups(folder)
         lock.withLock { configure(folder, key) }
         schedule()
         run()
+        return older
+    }
+
+    private fun hasBackups(folder: Uri): Boolean = try {
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
+        val name = DocumentsContract.Document.COLUMN_DISPLAY_NAME
+        context.contentResolver.query(children, arrayOf(name), Bundle.EMPTY, null)?.use { rows ->
+            generateSequence { if (rows.moveToNext()) rows.getString(0).orEmpty() else null }.any { it.startsWith(NAME) }
+        } ?: false
+    } catch (e: RuntimeException) {
+        // Nur ein Hinweis: Ob der Ordner nutzbar ist, zeigt gleich die erste Sicherung.
+        Log.w(TAG, "Ordner nicht lesbar", e)
+        false
     }
 
     private fun configure(folder: Uri, key: BackupKey?) {
@@ -139,7 +157,7 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
             }
         }
         val parent = DocumentsContract.buildDocumentUriUsingTree(folder, DocumentsContract.getTreeDocumentId(folder))
-        val created = DocumentsContract.createDocument(resolver, parent, MIME, "todo-sicherung-$day.json")
+        val created = DocumentsContract.createDocument(resolver, parent, MIME, "$NAME$day.json")
             ?: throw IOException("Datei nicht angelegt")
         overwrite(created, text)
         prefs.edit(commit = true) { putString(slot, created.toString()) }
@@ -153,6 +171,7 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
     companion object {
         const val MIME = "application/json"
         const val TAG = "AutoBackup"
+        private const val NAME = "todo-sicherung-"
         const val PREFS = "auto_backup"
         private const val JOB = 1
         private const val ACCESS = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
