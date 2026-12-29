@@ -54,7 +54,8 @@ class Repo(private val context: Context) {
             put(todo.copy(doneAt = now, snoozedUntil = null))
             id
         } else {
-            put(Schedule.advanced(todo, next))
+            // Wie neu angelegt: Ist der Vorlauf schon vorbei, wird zum nächsten Termin selbst erinnert.
+            put(Schedule.advanced(todo, next).copy(updatedAt = now))
             dao.insert(
                 todo.copy(id = 0, uuid = newUuid(), doneAt = now, seriesId = id, snoozedUntil = null, modifiedAt = now),
             )
