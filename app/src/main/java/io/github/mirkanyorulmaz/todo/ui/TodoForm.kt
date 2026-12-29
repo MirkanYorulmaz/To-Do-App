@@ -204,7 +204,10 @@ fun ColumnScope.TodoForm(
                             templates.take(6).forEach { t -> Choice(t.name, false) { onTemplate(t) } }
                         }
                     }
-                    WhenFields(due, quick, custom, now, zone, ::setTime, ::setDue)
+                    WhenFields(due, quick, custom, now, zone, ::setTime, ::setDue) {
+                        // Ohne Erinnerung gibt es nichts, was vibrieren könnte.
+                        VibrateSwitch(todo.vibrate, enabled = canRemind && todo.leadMinutes != null) { todo = todo.copy(vibrate = it) }
+                    }
                 }
                 FormTab.REPEAT -> RepeatTab(todo.repeat, due, now, zone) { rule ->
                     // Eine Wiederholung braucht einen Starttermin.
@@ -339,6 +342,7 @@ private fun WhenFields(
     due: Long?, quick: QuickTime?, custom: Int?, now: Long, zone: ZoneId,
     setTime: (LocalTime) -> Unit,
     setDue: (at: Long?, q: QuickTime?, minutes: Int?) -> Unit,
+    besideTime: @Composable () -> Unit,
 ) {
     var typeTime by remember { mutableStateOf(false) }
     val at = Instant.ofEpochMilli(due ?: now).atZone(zone)
@@ -357,7 +361,10 @@ private fun WhenFields(
     }
     Box(Modifier.fillMaxWidth()) {
         TimeWheels(at.toLocalTime(), Modifier.align(Alignment.Center).alpha(if (due == null) 0.5f else 1f), setTime)
-        TextButton(onClick = { typeTime = true }, modifier = Modifier.align(Alignment.CenterEnd)) { Text("Eintippen") }
+        Column(Modifier.align(Alignment.CenterEnd), horizontalAlignment = Alignment.CenterHorizontally) {
+            TextButton(onClick = { typeTime = true }) { Text("Eintippen") }
+            besideTime()
+        }
     }
     if (due != null && due < now) {
         Text(

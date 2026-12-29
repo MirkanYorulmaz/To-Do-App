@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -41,8 +43,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -112,6 +117,21 @@ fun Toggle(title: String, hint: String, checked: Boolean, onChange: (Boolean) ->
 fun VibrateToggle(value: Boolean?, onChange: (Boolean) -> Unit) {
     val standard by LocalContext.current.app.settings.vibrate.collectAsStateWithLifecycle()
     Toggle("Vibrieren", "Das Handy vibriert bei dieser Erinnerung", value ?: standard, onChange)
+}
+
+/** Wie [VibrateToggle], aber schmal genug für den Platz neben der Uhrzeit. */
+@Composable
+fun VibrateSwitch(value: Boolean?, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    val standard by LocalContext.current.app.settings.vibrate.collectAsStateWithLifecycle()
+    val on = value ?: standard
+    Column(
+        Modifier.clip(RoundedCornerShape(14.dp)).toggleable(on, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .alpha(if (enabled) 1f else 0.38f).padding(horizontal = 8.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("Vibrieren", style = MaterialTheme.typography.labelMedium)
+        Switch(on, onCheckedChange = null)
+    }
 }
 
 /** Zahl per Knopf ändern oder direkt eintippen. */

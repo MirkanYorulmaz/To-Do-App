@@ -584,7 +584,7 @@ class AppTest {
             runBlocking { repo.save(Todo(title = "Tee abgießen", dueAt = System.currentTimeMillis() + 3_600_000)) }
             start(MainActivity::class.java)
             tap(By.text("Tee abgießen"))
-            tap(By.textStartsWith("Erinnern"))
+            // Gleich auf dem ersten Reiter, unter „Eintippen“.
             tap(By.text("Vibrieren"))
             shot("56-vibrieren-todo")
             tap(By.text("Speichern"))
