@@ -28,6 +28,7 @@ import io.github.mirkanyorulmaz.todo.data.ThemeMode
 import io.github.mirkanyorulmaz.todo.data.Todo
 import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import io.github.mirkanyorulmaz.todo.ui.MainActivity
+import io.github.mirkanyorulmaz.todo.ui.SettingsActivity
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -578,8 +579,8 @@ class AppTest {
         try {
             runBlocking { repo.save(Todo(title = "Tee abgießen", dueAt = System.currentTimeMillis() + 3_000)) }
             until("erinnert") { manager.activeNotifications.isNotEmpty() }
-            start(MainActivity::class.java)
-            tap(By.desc("Einstellungen"))
+            // Direkt, denn die eingeblendete Erinnerung verdeckt in der App den Knopf „Einstellungen“.
+            start(SettingsActivity::class.java)
             tap(By.text("Vibrieren"))
             until("vibriert") { manager.notificationChannels.single().shouldVibrate() }
             shot("55-vibrieren")
