@@ -57,6 +57,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,7 +98,8 @@ private enum class Tab(val label: String) {
 class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
-    private var remindersBlocked by mutableStateOf(false)
+    /** Zählt hoch, sobald sich die Benachrichtigungen in Android geändert haben könnten. */
+    private var resumed by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -116,7 +118,7 @@ class MainActivity : ComponentActivity() {
     /** Auch nach der Rückkehr aus den Einstellungen und nach der Frage von Android. */
     override fun onResume() {
         super.onResume()
-        remindersBlocked = Reminders.blocked(this)
+        resumed++
     }
 
     @Composable
@@ -211,7 +213,10 @@ class MainActivity : ComponentActivity() {
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
                 // Ohne Todo mit Erinnerung fehlt auch nichts.
-                if (remindersBlocked && open.orEmpty().any { it.dueAt != null && it.leadMinutes != null }) BlockedHint()
+                val blocked = remember(open, resumed) {
+                    open.orEmpty().any { it.dueAt != null && it.leadMinutes != null && Reminders.blocked(this@MainActivity, it) }
+                }
+                if (blocked) BlockedHint()
                 when (tab) {
                     Tab.OPEN -> open?.let { all -> OpenList(all.filter { Care.inOpenList(it, now) }, now, scope, snackbar) }
                     Tab.CALENDAR -> CalendarScreen(

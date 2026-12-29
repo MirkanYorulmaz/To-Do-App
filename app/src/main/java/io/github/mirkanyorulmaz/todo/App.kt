@@ -34,7 +34,7 @@ class App : Application() {
         settings = Settings(this)
         repo = Repo(this)
         autoBackup = AutoBackup(this, repo)
-        Reminders.createChannel(this)
+        Reminders.createChannels(this)
         scope.launch { repo.seed() }
     }
 }

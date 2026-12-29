@@ -323,4 +323,19 @@ class RepoTest {
         assertEquals(listOf("Tee"), repo.dao.open().map { it.title })
         assertNotNull(alarms.peekNextScheduledAlarm())
     }
+
+    @Test fun vibrationChoiceStaysThroughEditAndSeries() = runBlocking {
+        val due = System.currentTimeMillis() + 3_600_000
+        repo.save(Todo(title = "Tabletten", dueAt = due, repeat = RepeatRule(RepeatUnit.DAYS)))
+        val opened = repo.dao.open().single { it.title == "Tabletten" }
+        assertNull(opened.vibrate)
+        repo.save(opened.copy(vibrate = true), opened)
+        // Eine zweite Eingabe mit älterem Stand ändert nur, was dort geändert wurde.
+        repo.save(opened.copy(note = "mit Wasser"), opened)
+        repo.complete(opened.id, due)
+        val next = repo.dao.get(opened.id)!!
+        assertEquals(true, next.vibrate)
+        assertEquals("mit Wasser", next.note)
+        assertTrue(next.dueAt!! > due)
+    }
 }

@@ -42,12 +42,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.mirkanyorulmaz.todo.app
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -102,6 +105,13 @@ fun Toggle(title: String, hint: String, checked: Boolean, onChange: (Boolean) ->
         }
         Switch(checked, onChange)
     }
+}
+
+/** Vibration eines einzelnen Todos; solange nichts gewählt ist (null), gilt die Einstellung der App. */
+@Composable
+fun VibrateToggle(value: Boolean?, onChange: (Boolean) -> Unit) {
+    val standard by LocalContext.current.app.settings.vibrate.collectAsStateWithLifecycle()
+    Toggle("Vibrieren", "Das Handy vibriert bei dieser Erinnerung", value ?: standard, onChange)
 }
 
 /** Zahl per Knopf ändern oder direkt eintippen. */

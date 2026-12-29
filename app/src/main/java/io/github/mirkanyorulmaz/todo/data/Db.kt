@@ -99,7 +99,7 @@ interface TodoDao {
     }
 }
 
-@Database(entities = [Todo::class, Template::class, Tombstone::class], version = 3, exportSchema = false)
+@Database(entities = [Todo::class, Template::class, Tombstone::class], version = 4, exportSchema = false)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun dao(): TodoDao
 
@@ -132,6 +132,7 @@ abstract class AppDatabase : RoomDatabase() {
                 }
                 db.execSQL("CREATE TABLE deleted (uuid TEXT NOT NULL, deletedAt INTEGER NOT NULL, PRIMARY KEY(uuid))")
             },
+            Migration(3, 4) { db -> db.execSQL("ALTER TABLE todos ADD COLUMN vibrate INTEGER") },
         )
     }
 }

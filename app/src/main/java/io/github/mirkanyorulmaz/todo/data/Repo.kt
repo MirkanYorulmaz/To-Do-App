@@ -49,7 +49,7 @@ class Repo(private val context: Context) {
         fun <T> pick(field: (Todo) -> T) = field(if (field(wanted) != field(base)) wanted else current)
         return current.copy(
             title = pick { it.title }, note = pick { it.note }, dueAt = pick { it.dueAt }, repeat = pick { it.repeat },
-            leadMinutes = pick { it.leadMinutes }, area = pick { it.area }, fromDone = pick { it.fromDone },
+            leadMinutes = pick { it.leadMinutes }, vibrate = pick { it.vibrate }, area = pick { it.area }, fromDone = pick { it.fromDone },
         )
     }
 
