@@ -27,6 +27,7 @@ import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.CareGroup
 import io.github.mirkanyorulmaz.todo.data.Labels
+import io.github.mirkanyorulmaz.todo.data.Limits
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
 import io.github.mirkanyorulmaz.todo.data.Todo
@@ -99,7 +100,7 @@ fun ColumnScope.CareForm(
             }
         }
         OutlinedTextField(
-            value = todo.title, onValueChange = { todo = todo.copy(title = it) }, singleLine = true,
+            value = todo.title, onValueChange = { todo = todo.copy(title = it.take(Limits.TITLE)) }, singleLine = true,
             label = { Text("Was ist zu tun?") },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),
@@ -151,7 +152,7 @@ fun ColumnScope.CareForm(
 
         SectionLabel("Notiz")
         OutlinedTextField(
-            value = todo.note, onValueChange = { todo = todo.copy(note = it) },
+            value = todo.note, onValueChange = { todo = todo.copy(note = it.take(Limits.NOTE)) },
             placeholder = { Text("z. B. Filtergröße, Werkstatt, Kennzeichen") },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             modifier = Modifier.fillMaxWidth(),

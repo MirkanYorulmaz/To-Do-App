@@ -5,6 +5,7 @@ import io.github.mirkanyorulmaz.todo.data.BackupError
 import io.github.mirkanyorulmaz.todo.data.BackupException
 import io.github.mirkanyorulmaz.todo.data.BackupFile
 import io.github.mirkanyorulmaz.todo.data.BackupKey
+import io.github.mirkanyorulmaz.todo.data.Limits
 import io.github.mirkanyorulmaz.todo.data.Merge
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -205,6 +206,38 @@ class BackupTest {
                 }
             }
             error(text.toString())
+        }
+    }
+
+    // Alles, was sich sichern lässt, muss sich auch einlesen lassen.
+
+    @Test fun oversizedEntriesStayReadable() {
+        val far = Limits.dates.last + 1_000_000
+        val todo = Todo(
+            id = 1, title = "x".repeat(10_001), note = "x".repeat(100_001), dueAt = far, seriesStart = far, snoozedUntil = far,
+            repeat = RepeatRule(RepeatUnit.YEARS, 999, until = far), leadMinutes = Int.MAX_VALUE,
+        )
+        val template = Template(id = 1, name = "x".repeat(10_001), text = "x".repeat(10_001), note = "x".repeat(100_001), leadMinutes = Int.MAX_VALUE)
+        val read = BackupFile.read(BackupFile.write(Snapshot(listOf(todo), listOf(template)), at)).data
+        assertEquals(Limits.fit(todo), read.todos.single())
+        assertEquals(Limits.fit(template), read.templates.single())
+    }
+
+    @Test fun longestLeadFromTheFormSurvives() {
+        val todo = Todo(id = 1, title = "x", dueAt = at, leadMinutes = 999 * 1440 + 999 * 60 + 999)
+        assertEquals(todo, BackupFile.read(BackupFile.write(Snapshot(listOf(todo)), at)).data.todos.single())
+    }
+
+    @Test fun tooMuchDataIsNoticedWhenSaving() {
+        val full = Snapshot(List(220) { Todo(id = it + 1L, title = "x", note = "x".repeat(100_000)) })
+        val many = Snapshot(deleted = List(50_001) { Tombstone(newUuid(), at) })
+        listOf(full, many).forEach {
+            try {
+                BackupFile.write(it, at)
+                fail("nicht wieder lesbar")
+            } catch (e: BackupException) {
+                assertEquals(BackupError.TOO_BIG, e.error)
+            }
         }
     }
 }

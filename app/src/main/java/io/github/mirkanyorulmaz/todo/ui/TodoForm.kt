@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.data.Labels
+import io.github.mirkanyorulmaz.todo.data.Limits
 import io.github.mirkanyorulmaz.todo.data.QuickTime
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -164,7 +165,7 @@ fun ColumnScope.TodoForm(
             }
         }
     }
-    TitleField(title, { title = it }, Modifier.focusRequester(focus), onDone = ::save, onDictate = dictate)
+    TitleField(title, { title = it.copy(text = it.text.take(Limits.TITLE)) }, Modifier.focusRequester(focus), onDone = ::save, onDictate = dictate)
 
     val due = todo.dueAt
     val canRemind = due != null && !todo.repeat.withinDay
@@ -209,7 +210,7 @@ fun ColumnScope.TodoForm(
                 }
                 FormTab.REMIND -> RemindTab(todo.leadMinutes) { todo = todo.copy(leadMinutes = it) }
                 FormTab.NOTE -> OutlinedTextField(
-                    value = todo.note, onValueChange = { todo = todo.copy(note = it) },
+                    value = todo.note, onValueChange = { todo = todo.copy(note = it.take(Limits.NOTE)) },
                     label = { Text("Notiz") }, minLines = 4,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                     modifier = Modifier.fillMaxWidth(),

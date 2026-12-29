@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import io.github.mirkanyorulmaz.todo.data.AppDatabase
 import io.github.mirkanyorulmaz.todo.data.Area
+import io.github.mirkanyorulmaz.todo.data.BackupFile
 import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Merge
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
@@ -63,6 +64,16 @@ class RepoTest {
         assertTrue(repo.dao.open().isEmpty())
         repo.reopen(todo.id)
         assertEquals("Paket", repo.dao.open().single().title)
+    }
+
+    /** Der nächste Termin läge außerhalb dessen, was eine Sicherung aufnimmt. */
+    @Test fun seriesEndsBeforeTheDistantFuture() = run {
+        repo.save(Todo(title = "x".repeat(20_000), dueAt = System.currentTimeMillis() + hour, repeat = RepeatRule(RepeatUnit.YEARS, 200)))
+        val todo = repo.dao.open().single()
+        assertEquals(10_000, todo.title.length)
+        repo.complete(todo.id, todo.dueAt)
+        assertTrue(repo.dao.open().isEmpty())
+        assertEquals(1, BackupFile.read(BackupFile.write(repo.snapshot(), System.currentTimeMillis())).data.todos.size)
     }
 
     @Test fun usedIdeasAreCountedAndKept() {

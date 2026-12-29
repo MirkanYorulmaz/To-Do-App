@@ -93,7 +93,9 @@ object Schedule {
         }
 
     /** Termin nach dem Erledigen, null = Serie ist zu Ende. */
-    fun nextDue(todo: Todo, now: Long, zone: ZoneId): Long? {
+    fun nextDue(todo: Todo, now: Long, zone: ZoneId): Long? = upcoming(todo, now, zone)?.takeIf { it in Limits.dates }
+
+    private fun upcoming(todo: Todo, now: Long, zone: ZoneId): Long? {
         val due = todo.dueAt ?: return null
         if (!todo.repeat.repeats) return null
         if (todo.fromDone) {

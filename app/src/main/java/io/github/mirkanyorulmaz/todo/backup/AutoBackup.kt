@@ -14,6 +14,7 @@ import android.util.Log
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import io.github.mirkanyorulmaz.todo.app
+import io.github.mirkanyorulmaz.todo.data.BackupException
 import io.github.mirkanyorulmaz.todo.data.BackupFile
 import io.github.mirkanyorulmaz.todo.data.BackupKey
 import io.github.mirkanyorulmaz.todo.data.Labels
@@ -124,8 +125,8 @@ class AutoBackup(private val context: Context, private val repo: Repo) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // Ordner gelöscht, Zugriff entzogen, Speicher voll: in den Einstellungen anzeigen, nicht abstürzen.
-            if (e !is IOException && e !is SecurityException && e !is IllegalArgumentException && e !is IllegalStateException) throw e
+            // Ordner gelöscht, Zugriff entzogen, Speicher voll, Bestand zu groß: in den Einstellungen anzeigen, nicht abstürzen.
+            if (e !is IOException && e !is BackupException && e !is SecurityException && e !is IllegalArgumentException && e !is IllegalStateException) throw e
             Log.w(TAG, "Sicherung fehlgeschlagen", e)
             true
         }
