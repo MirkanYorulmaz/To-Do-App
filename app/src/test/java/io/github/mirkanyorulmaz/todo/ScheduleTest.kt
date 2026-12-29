@@ -246,4 +246,18 @@ class ScheduleTest {
         assertEquals(listOf("Minute", "Stunde", "Tag", "Woche", "Monat", "Jahr"), units.map { Labels.unit(RepeatRule(it)) })
         assertEquals(listOf("Minuten", "Stunden", "Tage", "Wochen", "Monate", "Jahre"), units.map { Labels.unit(RepeatRule(it, 3)) })
     }
+
+    /** Kommt nur aus fremden Sicherungen, darf aber nie abstürzen. */
+    @Test fun expiredTemplateIsUsedOnce() {
+        val now = t("2026-12-29T12:00")
+        listOf(DAYS, WEEKS, MONTHS, YEARS, HOURS, MINUTES).forEach { unit ->
+            listOf(RepeatRule(unit, until = t("2020-01-01T00:00")), RepeatRule(unit, 3, until = t("2020-01-01T00:00")), RepeatRule(unit, count = 1)).forEach { rule ->
+                val todo = Schedule.fromTemplate(
+                    Template(name = "x", text = "x", timing = TemplateTiming.AT_TIME, minutes = 9 * 60, repeat = rule, dayOfMonth = 5), now, zone,
+                )
+                assertTrue("$rule", todo.dueAt!! > now)
+                if (rule.until != null) assertEquals(RepeatRule(), todo.repeat)
+            }
+        }
+    }
 }

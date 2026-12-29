@@ -145,7 +145,11 @@ object Schedule {
                     start = startDay.plusDays(1).atTime(time).atZone(zone)
                 }
                 // Bei „alle n Wochen/Monate“ zählt der Abstand ab dem ersten Termin.
-                val first = occurrences(millis(start), t.repeat.copy(interval = 1), zone).first { it > now }
+                val every = t.repeat.copy(interval = 1)
+                val first = occurrences(millis(start), every, zone).firstOrNull { it > now }
+                    // Die Wiederholung ist schon zu Ende, z. B. in einer alten Sicherung: nur noch einmal eintragen.
+                    ?: return occurrences(millis(start), every.copy(until = null, count = null), zone).first { it > now }
+                        .let { base.copy(dueAt = it, seriesStart = it) }
                 val anchor = if (t.repeat.unit == RepeatUnit.MONTHS && t.repeat.interval == 1) millis(start) else first
                 base.copy(dueAt = first, seriesStart = anchor, repeat = t.repeat)
             }
