@@ -2,6 +2,7 @@ package io.github.mirkanyorulmaz.todo.reminder
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -33,17 +34,58 @@ import kotlinx.coroutines.launch
  */
 object Reminders {
     private const val CHANNEL = "reminders"
+    private const val NAME = "Erinnerungen"
     private const val LAST_SWEEP = "last_sweep"
 
+    private fun manager(context: Context) = context.getSystemService(NotificationManager::class.java)
+
+    /** Der neueste Kanal; seine Kennung wechselt mit jedem [setVibration]. */
+    private fun channel(context: Context): NotificationChannel? =
+        manager(context).notificationChannels.filter { it.id.startsWith(CHANNEL) }.maxByOrNull { it.id }
+
     fun createChannel(context: Context) {
-        val channel = NotificationChannel(CHANNEL, "Erinnerungen", NotificationManager.IMPORTANCE_HIGH)
-        context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        if (channel(context) != null) return
+        manager(context).createNotificationChannel(NotificationChannel(CHANNEL, NAME, NotificationManager.IMPORTANCE_HIGH))
+    }
+
+    /** Fragt den Kanal selbst, denn die Vibration lässt sich auch in den Android-Einstellungen ändern. */
+    fun vibrates(context: Context) = channel(context)?.shouldVibrate() == true
+
+    /**
+     * Android übernimmt eine geänderte Vibration nur für einen neuen Kanal. Unter einer schon benutzten
+     * Kennung kämen die alten Einstellungen zurück, deshalb bekommt jeder Kanal eine eigene.
+     */
+    fun setVibration(context: Context, on: Boolean) {
+        val manager = manager(context)
+        val old = channel(context)
+        if (old?.shouldVibrate() == on) return
+        val new = NotificationChannel(
+            "${CHANNEL}_${System.currentTimeMillis()}", NAME, old?.importance ?: NotificationManager.IMPORTANCE_HIGH,
+        )
+        if (old != null) {
+            // Was der Nutzer in Android eingestellt hat, bleibt.
+            new.setSound(old.sound, old.audioAttributes)
+            new.enableLights(old.shouldShowLights())
+            new.lightColor = old.lightColor
+            new.lockscreenVisibility = old.lockscreenVisibility
+            new.setShowBadge(old.canShowBadge())
+        }
+        new.enableVibration(on)
+        manager.createNotificationChannel(new)
+
+        // Mit dem alten Kanal verschwänden auch seine Benachrichtigungen, also vorher umziehen.
+        manager.activeNotifications.filter { it.notification.channelId.orEmpty().startsWith(CHANNEL) }.forEach {
+            val moved = Notification.Builder.recoverBuilder(context, it.notification).setChannelId(new.id).setOnlyAlertOnce(true)
+            manager.notify(it.tag, it.id, moved.build())
+        }
+        manager.notificationChannels.filter { it.id.startsWith(CHANNEL) && it.id != new.id }
+            .forEach { manager.deleteNotificationChannel(it.id) }
     }
 
     /** Hat der Nutzer die Benachrichtigungen der App oder nur die Erinnerungen abgeschaltet? */
     fun blocked(context: Context): Boolean {
         val manager = NotificationManagerCompat.from(context)
-        return !manager.areNotificationsEnabled() || manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+        return !manager.areNotificationsEnabled() || channel(context)?.importance == NotificationManager.IMPORTANCE_NONE
     }
 
     fun sweep(context: Context, open: List<Todo>) {
@@ -87,7 +129,7 @@ object Reminders {
             todo.dueAt?.let { Labels.due(it, now, zone) },
             todo.note.takeIf { it.isNotBlank() },
         ).joinToString(" · ")
-        val notification = NotificationCompat.Builder(context, CHANNEL)
+        val notification = NotificationCompat.Builder(context, channel(context)?.id ?: CHANNEL)
             .setSmallIcon(R.drawable.ic_check)
             .setContentTitle(todo.title)
             .setContentText(text)

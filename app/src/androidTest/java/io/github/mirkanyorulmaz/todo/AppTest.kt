@@ -2,6 +2,7 @@ package io.github.mirkanyorulmaz.todo
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.speech.RecognizerIntent
@@ -25,6 +26,7 @@ import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.ThemeColor
 import io.github.mirkanyorulmaz.todo.data.ThemeMode
 import io.github.mirkanyorulmaz.todo.data.Todo
+import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import io.github.mirkanyorulmaz.todo.ui.MainActivity
 import java.io.File
 import java.time.Instant
@@ -568,6 +570,26 @@ class AppTest {
         tap(done)
         until("erledigt") { open().isEmpty() }
         device.pressBack()
+    }
+
+    /** Umschalten, während eine Erinnerung zu sehen ist: Sie bleibt stehen, und Android kennt die Vibration. */
+    @Test fun vibrationCanBeSwitched() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        try {
+            runBlocking { repo.save(Todo(title = "Tee abgießen", dueAt = System.currentTimeMillis() + 3_000)) }
+            until("erinnert") { manager.activeNotifications.isNotEmpty() }
+            start(MainActivity::class.java)
+            tap(By.desc("Einstellungen"))
+            tap(By.text("Vibrieren"))
+            until("vibriert") { manager.notificationChannels.single().shouldVibrate() }
+            shot("55-vibrieren")
+            Thread.sleep(1_000)
+            assertEquals(manager.notificationChannels.single().id, manager.activeNotifications.single().notification.channelId)
+            tap(By.text("Vibrieren"))
+            until("vibriert nicht") { !manager.notificationChannels.single().shouldVibrate() }
+        } finally {
+            Reminders.setVibration(context, false)
+        }
     }
 
     /** Tippt in den Dialog mit [title]; das Formular dahinter hat oft gleichnamige Knöpfe. */
