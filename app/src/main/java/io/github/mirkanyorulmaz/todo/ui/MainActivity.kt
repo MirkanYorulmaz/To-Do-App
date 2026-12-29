@@ -7,11 +7,13 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.List
@@ -78,6 +81,7 @@ import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.Todo
+import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -93,6 +97,8 @@ private enum class Tab(val label: String) {
 class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    private var remindersBlocked by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -105,6 +111,12 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         app.scope.launch { app.repo.sync() }
+    }
+
+    /** Auch nach der Rückkehr aus den Einstellungen und nach der Frage von Android. */
+    override fun onResume() {
+        super.onResume()
+        remindersBlocked = Reminders.blocked(this)
     }
 
     @Composable
@@ -197,7 +209,9 @@ class MainActivity : ComponentActivity() {
             },
             snackbarHost = { SnackbarHost(snackbar) },
         ) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding)) {
+            Column(Modifier.fillMaxSize().padding(padding)) {
+                // Ohne Todo mit Erinnerung fehlt auch nichts.
+                if (remindersBlocked && open.orEmpty().any { it.dueAt != null && it.leadMinutes != null }) BlockedHint()
                 when (tab) {
                     Tab.OPEN -> open?.let { all -> OpenList(all.filter { Care.inOpenList(it, now) }, now, scope, snackbar) }
                     Tab.CALENDAR -> CalendarScreen(
@@ -234,6 +248,23 @@ class MainActivity : ComponentActivity() {
                 dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Abbrechen") } },
             )
         }
+    }
+
+    @Composable
+    private fun BlockedHint() = Row(
+        Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
+            .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(20.dp)).padding(start = 16.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            "Benachrichtigungen sind aus, du wirst nicht erinnert.", style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f).padding(vertical = 12.dp),
+        )
+        TextButton(onClick = {
+            startActivity(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName),
+            )
+        }) { Text("Einschalten", color = MaterialTheme.colorScheme.onErrorContainer) }
     }
 
     @Composable
