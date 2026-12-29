@@ -6,6 +6,7 @@ import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Merge
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
+import io.github.mirkanyorulmaz.todo.data.Schedule
 import io.github.mirkanyorulmaz.todo.data.Settings
 import io.github.mirkanyorulmaz.todo.data.Snapshot
 import io.github.mirkanyorulmaz.todo.data.Todo
@@ -72,6 +73,21 @@ class RepoTest {
         assertNotNull(repo.complete(id, due))
         assertNull(repo.complete(id, due))
         assertEquals(1, done().size)
+    }
+
+    /** Der Vorlauf des nächsten Termins ist beim Abhaken schon vorbei. */
+    @Test fun lateCompletionStillRemindsOfTheNextDate() = run {
+        val now = System.currentTimeMillis()
+        val due = now - 6 * 24 * hour
+        val id = repo.dao.insert(
+            Todo(
+                title = "Müll", dueAt = due, seriesStart = due, repeat = RepeatRule(RepeatUnit.WEEKS),
+                leadMinutes = 2 * 1440, updatedAt = due - 24 * hour,
+            ),
+        )
+        repo.complete(id, due)
+        val next = repo.dao.get(id)!!
+        assertEquals(next.dueAt, Schedule.nextReminder(next, System.currentTimeMillis(), zone))
     }
 
     @Test fun careMovesOnAndKeepsHistory() = run {
