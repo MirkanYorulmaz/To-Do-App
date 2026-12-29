@@ -40,6 +40,12 @@ object Reminders {
         context.getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
+    /** Hat der Nutzer die Benachrichtigungen der App oder nur die Erinnerungen abgeschaltet? */
+    fun blocked(context: Context): Boolean {
+        val manager = NotificationManagerCompat.from(context)
+        return !manager.areNotificationsEnabled() || manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+    }
+
     fun sweep(context: Context, open: List<Todo>) {
         val zone = ZoneId.systemDefault()
         val now = System.currentTimeMillis()
