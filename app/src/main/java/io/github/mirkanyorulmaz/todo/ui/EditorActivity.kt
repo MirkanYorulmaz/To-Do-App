@@ -339,7 +339,8 @@ class EditorActivity : ComponentActivity() {
         private fun intent(context: Context, uri: String) =
             Intent(context, EditorActivity::class.java).setData("todo://$uri".toUri())
 
-        fun new(context: Context, quick: QuickTime = QuickTime.NONE): Intent =
+        /** Ohne andere Wahl ist heute vorausgewählt, eine Stunde ab jetzt; „Ohne Zeit“ macht daraus eine Notiz. */
+        fun new(context: Context, quick: QuickTime = QuickTime.HOUR_1): Intent =
             intent(context, "new/${quick.name}").putExtra(QUICK, quick.name)
 
         /** Neues Todo an einem Kalendertag. */
@@ -348,7 +349,7 @@ class EditorActivity : ComponentActivity() {
         fun newCare(context: Context, area: Area): Intent = intent(context, "care/${area.name}").putExtra(CARE, area.name)
 
         /** Öffnet die Eingabe und hört sofort zu. */
-        fun speak(context: Context): Intent = intent(context, "speak").putExtra(VOICE, true)
+        fun speak(context: Context): Intent = intent(context, "speak").putExtra(VOICE, true).putExtra(QUICK, QuickTime.HOUR_1.name)
 
         fun edit(context: Context, id: Long): Intent = intent(context, "edit/$id").putExtra(ID, id)
 

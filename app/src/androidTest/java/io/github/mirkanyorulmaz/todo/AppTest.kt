@@ -127,8 +127,7 @@ class AppTest {
         start(MainActivity::class.java)
         tap(By.desc("Neues Todo"))
         find(By.clazz("android.widget.EditText")).text = "Paket abholen"
-        // Die Karte trägt in der zweiten Zeile die Uhrzeit.
-        tap(By.textStartsWith("1 Std."))
+        // Heute in einer Stunde ist vorausgewählt.
         shot("1-schnelleingabe")
         tap(By.text("Speichern"))
         until("gespeichert") { open().size == 1 }
@@ -553,6 +552,7 @@ class AppTest {
             find(By.text("Milch und Brot kaufen"))
             tap(By.text("Speichern"))
             until("gespeichert") { open().size == 2 }
+            assertTrue(open().all { it.dueAt != null })
             assertEquals(2, asked)
         } finally {
             instrumentation.removeMonitor(monitor)
