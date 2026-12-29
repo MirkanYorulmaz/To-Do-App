@@ -2,6 +2,7 @@ package io.github.mirkanyorulmaz.todo
 
 import android.app.Activity
 import android.app.Instrumentation
+import android.app.NotificationManager
 import android.content.Intent
 import android.os.Build
 import android.speech.RecognizerIntent
@@ -25,7 +26,9 @@ import io.github.mirkanyorulmaz.todo.data.Template
 import io.github.mirkanyorulmaz.todo.data.ThemeColor
 import io.github.mirkanyorulmaz.todo.data.ThemeMode
 import io.github.mirkanyorulmaz.todo.data.Todo
+import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import io.github.mirkanyorulmaz.todo.ui.MainActivity
+import io.github.mirkanyorulmaz.todo.ui.SettingsActivity
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -568,6 +571,27 @@ class AppTest {
         tap(done)
         until("erledigt") { open().isEmpty() }
         device.pressBack()
+    }
+
+    /** Umschalten, während eine Erinnerung zu sehen ist: Sie bleibt stehen, und Android kennt die Vibration. */
+    @Test fun vibrationCanBeSwitched() {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        try {
+            runBlocking { repo.save(Todo(title = "Tee abgießen", dueAt = System.currentTimeMillis() + 3_000)) }
+            until("erinnert") { manager.activeNotifications.isNotEmpty() }
+            // Direkt, denn die eingeblendete Erinnerung verdeckt in der App den Knopf „Einstellungen“.
+            start(SettingsActivity::class.java)
+            tap(By.text("Vibrieren"))
+            // Beim Umschalten gibt es kurz den alten und den neuen Kanal.
+            until("vibriert") { manager.notificationChannels.singleOrNull()?.shouldVibrate() == true }
+            shot("55-vibrieren")
+            Thread.sleep(1_000)
+            assertEquals(manager.notificationChannels.single().id, manager.activeNotifications.single().notification.channelId)
+            tap(By.text("Vibrieren"))
+            until("vibriert nicht") { manager.notificationChannels.singleOrNull()?.shouldVibrate() == false }
+        } finally {
+            Reminders.setVibration(context, false)
+        }
     }
 
     /** Tippt in den Dialog mit [title]; das Formular dahinter hat oft gleichnamige Knöpfe. */
