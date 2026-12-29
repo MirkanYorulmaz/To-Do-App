@@ -122,6 +122,25 @@ class RepoTest {
         assertEquals(RepeatRule(), repo.dao.open().single().repeat)
     }
 
+    @Test fun movingSeriesKeepsRemainingCount() = run {
+        val due = System.currentTimeMillis() + hour
+        repo.save(Todo(title = "Tabletten", dueAt = due, repeat = RepeatRule(RepeatUnit.DAYS, count = 5)))
+        repeat(3) { repo.dao.open().single().let { repo.complete(it.id, it.dueAt) } }
+        val before = repo.dao.open().single()
+        repo.save(before.copy(dueAt = before.dueAt!! + hour))
+        assertEquals(2, repo.dao.open().single().repeat.count)
+        repeat(2) { repo.dao.open().single().let { repo.complete(it.id, it.dueAt) } }
+        assertTrue(repo.dao.open().isEmpty())
+    }
+
+    @Test fun newCountStartsOver() = run {
+        repo.save(Todo(title = "Tabletten", dueAt = System.currentTimeMillis() + hour, repeat = RepeatRule(RepeatUnit.DAYS, count = 5)))
+        repo.dao.open().single().let { repo.complete(it.id, it.dueAt) }
+        val before = repo.dao.open().single()
+        repo.save(before.copy(repeat = before.repeat.copy(count = 3)))
+        assertEquals(3, repo.dao.open().single().repeat.count)
+    }
+
     @Test fun openListLeavesOutDistantCare() = run {
         saveCare("Fern")
         saveCare("Überfällig", LocalDate.now(zone).minusYears(2))
