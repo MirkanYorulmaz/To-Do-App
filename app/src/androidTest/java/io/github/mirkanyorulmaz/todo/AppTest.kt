@@ -582,12 +582,13 @@ class AppTest {
             // Direkt, denn die eingeblendete Erinnerung verdeckt in der App den Knopf „Einstellungen“.
             start(SettingsActivity::class.java)
             tap(By.text("Vibrieren"))
-            until("vibriert") { manager.notificationChannels.single().shouldVibrate() }
+            // Beim Umschalten gibt es kurz den alten und den neuen Kanal.
+            until("vibriert") { manager.notificationChannels.singleOrNull()?.shouldVibrate() == true }
             shot("55-vibrieren")
             Thread.sleep(1_000)
             assertEquals(manager.notificationChannels.single().id, manager.activeNotifications.single().notification.channelId)
             tap(By.text("Vibrieren"))
-            until("vibriert nicht") { !manager.notificationChannels.single().shouldVibrate() }
+            until("vibriert nicht") { manager.notificationChannels.singleOrNull()?.shouldVibrate() == false }
         } finally {
             Reminders.setVibration(context, false)
         }
