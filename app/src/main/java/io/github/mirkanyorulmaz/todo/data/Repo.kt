@@ -29,13 +29,28 @@ class Repo(private val context: Context) {
         Widgets.refresh(context)
     }
 
-    suspend fun save(todo: Todo) = change {
+    /**
+     * Speichert [todo] und liefert false, wenn es inzwischen gelöscht wurde. [base] ist der Stand, mit dem die
+     * Eingabe geöffnet wurde: Was dort nicht geändert wurde, bleibt, wie es inzwischen in der Datenbank steht.
+     */
+    suspend fun save(todo: Todo, base: Todo? = null): Boolean = change {
+        val old = if (todo.id != 0L) dao.get(todo.id) ?: return@change false else null
+        val wanted = if (old != null) edited(old, base ?: old, todo) else todo
         // Nur bei geändertem Termin neu verankern, sonst verliert z. B. der 31. seinen Monatstag.
-        val old = if (todo.id != 0L) dao.get(todo.id) else null
-        val same = old != null && old.dueAt == todo.dueAt && old.repeat == todo.repeat
-        val ready = if (same) todo.copy(seriesStart = old.seriesStart) else Schedule.moved(old, todo, zone).anchored(zone).copy(snoozedUntil = null)
+        val same = old != null && old.dueAt == wanted.dueAt && old.repeat == wanted.repeat
+        val ready = if (same) wanted else Schedule.moved(old, wanted, zone).anchored(zone).copy(snoozedUntil = null)
         put(ready.copy(updatedAt = now))
         if (!same) Reminders.cancel(context, todo.id)
+        true
+    }
+
+    /** Überträgt die Änderungen von [base] zu [wanted] auf [current]. */
+    private fun edited(current: Todo, base: Todo, wanted: Todo): Todo {
+        fun <T> pick(field: (Todo) -> T) = field(if (field(wanted) != field(base)) wanted else current)
+        return current.copy(
+            title = pick { it.title }, note = pick { it.note }, dueAt = pick { it.dueAt }, repeat = pick { it.repeat },
+            leadMinutes = pick { it.leadMinutes }, area = pick { it.area }, fromDone = pick { it.fromDone },
+        )
     }
 
     /** Legt ein Todo aus einer Vorlage an; der Termin ist schon passend berechnet. */
