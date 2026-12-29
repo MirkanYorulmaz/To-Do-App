@@ -18,6 +18,7 @@ import androidx.test.uiautomator.Until
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
 import io.github.mirkanyorulmaz.todo.data.Labels
+import io.github.mirkanyorulmaz.todo.data.LastChoice
 import io.github.mirkanyorulmaz.todo.data.Look
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -67,6 +68,8 @@ class AppTest {
             repo.dao.open().forEach { repo.delete(it.id) }
             repo.clearDone()
         }
+        // Jeder Test beginnt mit der Vorauswahl der ersten Benutzung.
+        context.app.settings.last = LastChoice()
         device.pressHome()
     }
 
@@ -605,6 +608,45 @@ class AppTest {
         } finally {
             context.app.settings.setVibrate(false)
         }
+    }
+
+    /** Zeit, Vorlauf und Vibration des letzten neuen Todos sind beim nächsten wieder ausgewählt, die Wiederholung nicht. */
+    @Test fun lastChoiceIsSuggested() {
+        start(MainActivity::class.java)
+        tap(By.desc("Neues Todo"))
+        find(By.clazz("android.widget.EditText")).text = "Paket abholen"
+        tap(By.textStartsWith("15 Min."))
+        // Der Wechsel des Reiters schließt die Tastatur, die sonst „Vibrieren“ verdeckt.
+        tap(By.textStartsWith("Wiederholen"))
+        tap(By.text("Täglich"))
+        tap(By.textStartsWith("Erinnern"))
+        tap(By.text("10 Min. vorher"))
+        tap(By.text("Vibrieren"))
+        tap(By.text("Speichern"))
+        until("gespeichert") { open().size == 1 }
+
+        tap(By.desc("Neues Todo"))
+        find(By.clazz("android.widget.EditText")).text = "Brief einwerfen"
+        shot("57-zuletzt-gewaehlt")
+        tap(By.text("Speichern"))
+        until("gespeichert") { open().size == 2 }
+        val next = open().single { it.title == "Brief einwerfen" }
+        assertTrue(next.dueAt!! - System.currentTimeMillis() in 13 * 60_000L..15 * 60_000L)
+        assertEquals(true, next.vibrate)
+        assertEquals(10, next.leadMinutes)
+        assertEquals(RepeatRule(), next.repeat)
+
+        // Dieselbe Vorauswahl über das Eingabefeld im Widget.
+        start(WidgetHostActivity::class.java)
+        tap(By.res(pkg, "add"))
+        find(By.clazz("android.widget.EditText")).text = "Vom Widget"
+        shot("58-zuletzt-gewaehlt-widget")
+        tap(By.text("Speichern"))
+        until("gespeichert") { open().size == 3 }
+        val widget = open().single { it.title == "Vom Widget" }
+        assertTrue(widget.dueAt!! - System.currentTimeMillis() in 13 * 60_000L..15 * 60_000L)
+        assertEquals(true, widget.vibrate)
+        assertEquals(10, widget.leadMinutes)
     }
 
     /** Tippt in den Dialog mit [title]; das Formular dahinter hat oft gleichnamige Knöpfe. */

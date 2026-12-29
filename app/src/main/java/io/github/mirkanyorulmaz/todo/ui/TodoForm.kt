@@ -93,21 +93,25 @@ private enum class FormTab(val title: String, val icon: ImageVector) {
 fun ColumnScope.TodoForm(
     initial: Todo,
     initialQuick: QuickTime?,
+    initialMinutes: Int?,
+    /** false = der Tag ist nur ein Vorschlag, am Uhrzeitrad gilt dann der nächste passende. */
+    dayChosen: Boolean,
     dictateFirst: Boolean,
     templates: List<Template>,
     zone: ZoneId,
     onTemplate: (Template) -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
-    onSave: (Todo) -> Unit,
+    /** Dazu, womit der Termin gewählt wurde: Schnellzeit oder Minuten ab jetzt. */
+    onSave: (Todo, QuickTime?, Int?) -> Unit,
     onUnsaved: (Boolean) -> Unit,
 ) {
     val now = remember { System.currentTimeMillis() }
     var title by remember { mutableStateOf(TextFieldValue(initial.title, TextRange(initial.title.length))) }
     var todo by remember { mutableStateOf(initial) }
     var quick by remember { mutableStateOf(initialQuick ?: QuickTime.NONE.takeIf { initial.dueAt == null }) }
-    var custom by remember { mutableStateOf<Int?>(null) }
-    var dayOpen by remember { mutableStateOf(initial.dueAt == null) }
+    var custom by remember { mutableStateOf(initialMinutes) }
+    var dayOpen by remember { mutableStateOf(initial.dueAt == null || !dayChosen) }
     var tab by remember { mutableStateOf(FormTab.WHEN) }
     var saving by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
@@ -126,7 +130,7 @@ fun ColumnScope.TodoForm(
     fun save() {
         if (title.text.isBlank() || saving) return
         saving = true
-        onSave(todo.copy(title = title.text.trim(), note = todo.note.trim()))
+        onSave(todo.copy(title = title.text.trim(), note = todo.note.trim()), quick, custom)
     }
 
     /** [q] und [minutes] merken, womit der Termin gewählt wurde. */
