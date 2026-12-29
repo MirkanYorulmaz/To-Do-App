@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -26,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -61,6 +64,10 @@ import kotlinx.coroutines.launch
 class EditorActivity : ComponentActivity() {
     private val zone = ZoneId.systemDefault()
 
+    /** Die Eingabe enthält etwas, das noch nicht gespeichert ist. */
+    private var unsaved by mutableStateOf(false)
+    private var askDiscard by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -86,6 +93,11 @@ class EditorActivity : ComponentActivity() {
         }
     }
 
+    /** Für Zurück und Tipps daneben, die leicht aus Versehen passieren; „Abbrechen“ schließt ohne Rückfrage. */
+    private fun leave() {
+        if (unsaved) askDiscard = true else finish()
+    }
+
     private fun choose(template: Template) {
         if (template.instant) {
             closeAfter("„${template.name}“ angelegt") { app.repo.use(template) }
@@ -97,9 +109,19 @@ class EditorActivity : ComponentActivity() {
 
     @Composable
     private fun Sheet(content: @Composable ColumnScope.() -> Unit) {
+        BackHandler(unsaved) { leave() }
+        if (askDiscard) {
+            AlertDialog(
+                onDismissRequest = { askDiscard = false },
+                title = { Text("Änderungen verwerfen?") },
+                text = { Text("Deine Eingabe ist noch nicht gespeichert.") },
+                confirmButton = { TextButton(onClick = ::finish) { Text("Verwerfen", color = MaterialTheme.colorScheme.error) } },
+                dismissButton = { TextButton(onClick = { askDiscard = false }) { Text("Weiter bearbeiten") } },
+            )
+        }
         Box(
             Modifier.fillMaxSize()
-                .clickable(remember { MutableInteractionSource() }, indication = null) { finish() }
+                .clickable(remember { MutableInteractionSource() }, indication = null) { leave() }
                 .safeDrawingPadding(),
             contentAlignment = Alignment.BottomCenter,
         ) {
@@ -158,7 +180,7 @@ class EditorActivity : ComponentActivity() {
         val templates by app.repo.dao.templatesFlow().collectAsStateWithLifecycle(emptyList())
         TodoForm(
             initial, intent.getStringExtra(QUICK)?.let(QuickTime::valueOf), intent.getBooleanExtra(VOICE, false), templates, zone,
-            onTemplate = ::choose, onCancel = ::finish,
+            onTemplate = ::choose, onCancel = ::finish, onUnsaved = { unsaved = it },
             onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
             onSave = { closeAfter { app.repo.save(it) } },
         )
@@ -171,7 +193,16 @@ class EditorActivity : ComponentActivity() {
             initial, history.filter { it.seriesId == initial.id && initial.id != 0L }, zone,
             onCancel = ::finish,
             onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
-            onDone = { closeAfter("Erledigt") { app.repo.complete(initial.id, initial.dueAt) } },
+            onUnsaved = { unsaved = it },
+            onDone = { edited ->
+                closeAfter("Erledigt") {
+                    // Inzwischen schon abgehakt, z. B. über die Benachrichtigung? Dann nicht noch einmal.
+                    val current = app.repo.dao.get(initial.id) ?: return@closeAfter
+                    val pending = current.dueAt == initial.dueAt
+                    if (edited != initial) app.repo.save(if (pending) edited else edited.copy(dueAt = current.dueAt))
+                    if (pending) app.repo.complete(initial.id, app.repo.dao.get(initial.id)?.dueAt)
+                }
+            },
             uses = remember { app.settings.ideaUses() },
             onSave = {
                 closeAfter {
@@ -197,6 +228,8 @@ class EditorActivity : ComponentActivity() {
         var t by remember { mutableStateOf(initial) }
         var pickTime by remember { mutableStateOf(false) }
         var saving by remember { mutableStateOf(false) }
+        var confirmDelete by remember { mutableStateOf(false) }
+        SideEffect { unsaved = t != initial }
 
         Text(if (t.id == 0L) "Neue Vorlage" else "Vorlage bearbeiten", style = MaterialTheme.typography.titleMedium)
         FormFields {
@@ -263,12 +296,26 @@ class EditorActivity : ComponentActivity() {
         FormButtons(
             onCancel = ::finish,
             canSave = t.name.isNotBlank() && !saving,
-            onDelete = if (initial.id == 0L) null else ({ closeAfter("Vorlage gelöscht") { app.repo.deleteTemplate(initial.id) } }),
+            onDelete = if (initial.id == 0L) null else ({ confirmDelete = true }),
             onSave = {
                 saving = true
                 closeAfter { app.repo.saveTemplate(t.copy(name = t.name.trim(), text = t.text.ifBlank { t.name.trim() })) }
             },
         )
+        if (confirmDelete) {
+            AlertDialog(
+                onDismissRequest = { confirmDelete = false },
+                title = { Text("Vorlage löschen?") },
+                text = { Text("„${initial.name}“ wird entfernt. Daraus angelegte Todos bleiben erhalten.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        confirmDelete = false
+                        closeAfter("Vorlage gelöscht") { app.repo.deleteTemplate(initial.id) }
+                    }) { Text("Löschen", color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Abbrechen") } },
+            )
+        }
     }
 
     companion object {

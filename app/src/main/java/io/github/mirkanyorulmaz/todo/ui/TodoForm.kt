@@ -43,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -98,6 +99,7 @@ fun ColumnScope.TodoForm(
     onCancel: () -> Unit,
     onDelete: () -> Unit,
     onSave: (Todo) -> Unit,
+    onUnsaved: (Boolean) -> Unit,
 ) {
     val now = remember { System.currentTimeMillis() }
     var title by remember { mutableStateOf(TextFieldValue(initial.title, TextRange(initial.title.length))) }
@@ -115,6 +117,10 @@ fun ColumnScope.TodoForm(
         val text = if (title.text.isBlank()) spoken.replaceFirstChar { it.uppercase() } else "${title.text.trimEnd()} $spoken"
         title = TextFieldValue(text, TextRange(text.length))
     }
+
+    // Ein neues Todo ohne Text und Notiz ist noch nichts, was verloren gehen könnte.
+    val empty = initial.id == 0L && title.text.isBlank() && todo.note.isBlank()
+    SideEffect { onUnsaved(!empty && (title.text != initial.title || todo != initial)) }
 
     fun save() {
         if (title.text.isBlank() || saving) return
