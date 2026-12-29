@@ -586,8 +586,8 @@ class AppTest {
         find(By.clazz("android.widget.EditText")).text = "Paket abholen"
         device.pressBack() // Tastatur schließen
         Thread.sleep(1_000)
-        // Über der Eingabe daneben tippen.
-        device.click(device.displayWidth / 2, find(By.text("Neues Todo").clazz("android.widget.TextView")).visibleBounds.top / 2)
+        // Links neben die Eingabe tippen; darüber liegt fast nur die Statusleiste.
+        device.click(10, device.displayHeight / 2)
         find(By.text("Änderungen verwerfen?"))
         shot("50-verwerfen")
         tapInDialog("Änderungen verwerfen?", "Weiter bearbeiten")
