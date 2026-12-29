@@ -131,6 +131,21 @@ class ScheduleTest {
         assertNull(Schedule.fromTemplate(Template(name = "x", text = "x"), now, zone).dueAt)
     }
 
+    /** Der erste Termin fällt in den Februar, gemeint bleibt der 31. */
+    @Test fun templateKeepsDayOfMonthWithLongerInterval() {
+        fun dates(interval: Int, now: String): List<String?> {
+            val template = Template(
+                name = "x", text = "x", timing = TemplateTiming.AT_TIME, minutes = 9 * 60, repeat = RepeatRule(MONTHS, interval), dayOfMonth = 31,
+            )
+            val first = Schedule.fromTemplate(template, t(now), zone)
+            return generateSequence(first) { todo -> Schedule.advanced(todo, Schedule.nextDue(todo, todo.dueAt!!, zone)!!) }
+                .take(4).map { s(it.dueAt)?.take(10) }.toList()
+        }
+        assertEquals(listOf("2027-02-28", "2027-04-30", "2027-06-30", "2027-08-31"), dates(2, "2027-02-10T12:00"))
+        assertEquals(listOf("2027-03-31", "2027-05-31", "2027-07-31", "2027-09-30"), dates(2, "2027-03-10T12:00"))
+        assertEquals(listOf("2027-02-28", "2028-02-29", "2029-02-28", "2030-02-28"), dates(12, "2027-02-10T12:00"))
+    }
+
     @Test fun quickTimes() {
         assertEquals("2026-12-25T18:00", s(QuickTime.EVENING.resolve(t("2026-12-25T08:54"), zone)))
         assertEquals("2026-12-25T21:00", s(QuickTime.EVENING.resolve(t("2026-12-25T18:30"), zone)))

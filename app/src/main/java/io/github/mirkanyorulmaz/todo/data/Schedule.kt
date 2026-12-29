@@ -4,6 +4,7 @@ import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
@@ -162,7 +163,11 @@ object Schedule {
                     // Die Wiederholung ist schon zu Ende, z. B. in einer alten Sicherung: nur noch einmal eintragen.
                     ?: return occurrences(millis(start), every.copy(until = null, count = null), zone).first { it > now }
                         .let { base.copy(dueAt = it, seriesStart = it) }
-                val anchor = if (t.repeat.unit == RepeatUnit.MONTHS && t.repeat.interval == 1) millis(start) else first
+                val anchor = when {
+                    t.repeat.unit != RepeatUnit.MONTHS -> first
+                    t.repeat.interval == 1 -> millis(start)
+                    else -> millis(monthAnchor(first, t, zone).atTime(time).atZone(zone))
+                }
                 base.copy(dueAt = first, seriesStart = anchor, repeat = t.repeat)
             }
         }
@@ -175,6 +180,18 @@ object Schedule {
             month = month.minusMonths(1)
         }
         return month.withDayOfMonth(day)
+    }
+
+    /**
+     * Tag im Rhythmus von [t], der den gewählten Monatstag hat. Der erste Termin selbst taugt dafür nicht,
+     * wenn er in einen kurzen Monat fällt: Aus dem 31. würde sonst für immer der 28.
+     */
+    private fun monthAnchor(first: Long, t: Template, zone: ZoneId): LocalDate {
+        val months = generateSequence(YearMonth.from(Instant.ofEpochMilli(first).atZone(zone))) { it.minusMonths(t.repeat.interval.toLong()) }
+            .takeWhile { it.year >= 1970 }
+        // Gibt es den Tag in diesem Rhythmus nie, z. B. jährlich am 31. Februar, zählt der längste Monat.
+        val month = months.firstOrNull { it.lengthOfMonth() >= t.dayOfMonth } ?: months.maxBy { it.lengthOfMonth() }
+        return month.atDay(minOf(t.dayOfMonth, month.lengthOfMonth()))
     }
 
     /** In n Minuten, auf volle Minuten gerundet. */
