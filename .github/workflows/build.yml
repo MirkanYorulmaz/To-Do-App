@@ -1,9 +1,15 @@
 name: Build
 
 on:
+  pull_request:
+    branches: [main]
   push:
-    branches-ignore: [screenshots]
+    branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 # Jeder Job bekommt nur die Rechte, die er braucht.
 permissions: {}
