@@ -2,12 +2,17 @@ package io.github.mirkanyorulmaz.todo.ui
 
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.data.EntrySize
 
 /** Maße zur gewählten Größe, für App und Widgets. Text wird nie kleiner als 12 sp. */
@@ -26,7 +31,7 @@ class Dimens(
     val oneLine: Boolean = false,
 ) {
     /** Gerade so hoch, dass unter „Wann“ alles ohne Scrollen passt. */
-    val formHeight get() = wheel * 3 + day * 4 + button * 3 + 150.dp
+    val formHeight get() = wheel * 3 + day * 4 + button * 2 + 150.dp
 }
 
 private val sizes = mapOf(
@@ -52,9 +57,16 @@ val EntrySize.dimens get() = sizes.getValue(this)
 
 val LocalDimens = staticCompositionLocalOf { EntrySize.SMALL.dimens }
 
+@OptIn(ExperimentalTextApi::class)
+private val figtree = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+        Font(R.font.figtree, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+    },
+)
+
 private fun TextStyle.sized(size: Int, weight: FontWeight = FontWeight.Normal): TextStyle {
     val sp: TextUnit = size.sp
-    return copy(fontSize = sp, lineHeight = sp * 1.3f, letterSpacing = 0.sp, fontWeight = weight)
+    return copy(fontSize = sp, lineHeight = sp * 1.3f, letterSpacing = 0.sp, fontWeight = weight, fontFamily = figtree)
 }
 
 internal fun typography(d: Dimens): Typography = Typography().run {

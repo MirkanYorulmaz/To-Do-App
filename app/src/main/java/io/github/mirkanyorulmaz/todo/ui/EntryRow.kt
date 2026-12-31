@@ -1,13 +1,19 @@
 package io.github.mirkanyorulmaz.todo.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -15,6 +21,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirkanyorulmaz.todo.data.Labels
@@ -63,6 +74,23 @@ fun EntryRow(todo: Todo, now: Long, zone: ZoneId, modifier: Modifier = Modifier,
                     )
                 }
             }
+        }
+    }
+}
+
+/** Rundes Kästchen zum Abhaken; ohne [onClick] nur ein Bild, z. B. in der Vorschau. */
+@Composable
+fun CheckRing(checked: Boolean, late: Boolean, label: String, onClick: (() -> Unit)?) {
+    val dimens = LocalDimens.current
+    val color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val tap = if (onClick == null) Modifier else Modifier.clip(CircleShape)
+        .toggleable(checked, role = Role.Checkbox) { onClick() }.semantics { contentDescription = label }
+    Box(Modifier.size(dimens.touch).then(tap), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(dimens.check).clip(CircleShape).background(if (checked) color else Color.Transparent).border(2.dp, color, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Icon(Icons.Default.Check, null, Modifier.padding(3.dp), tint = MaterialTheme.colorScheme.onPrimary)
         }
     }
 }

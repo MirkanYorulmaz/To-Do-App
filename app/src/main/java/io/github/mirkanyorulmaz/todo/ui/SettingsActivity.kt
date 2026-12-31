@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -172,7 +171,7 @@ class SettingsActivity : ComponentActivity() {
             )
         }
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surface).clearAndSetSemantics { }) {
-            samples.forEach { EntryRow(it, now, zone) { Checkbox(false, null, Modifier.padding(horizontal = 10.dp)) } }
+            samples.forEach { EntryRow(it, now, zone) { CheckRing(false, late = false, "", onClick = null) } }
         }
     }
 

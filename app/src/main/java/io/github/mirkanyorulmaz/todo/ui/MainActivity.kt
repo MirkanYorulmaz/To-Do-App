@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
-
 package io.github.mirkanyorulmaz.todo.ui
 
 import android.Manifest
@@ -14,18 +12,28 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -39,14 +47,11 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -54,7 +59,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -67,8 +71,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -87,6 +96,8 @@ import io.github.mirkanyorulmaz.todo.reminder.Reminders
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -95,6 +106,8 @@ import kotlinx.coroutines.launch
 private enum class Tab(val label: String) {
     OPEN("Offen"), CALENDAR("Kalender"), CARE("Haus & Auto"), TEMPLATES("Vorlagen"), DONE("Erledigt")
 }
+
+private val todayFormat = DateTimeFormatter.ofPattern("EEEE, d. MMM", Locale.GERMAN)
 
 class MainActivity : ComponentActivity() {
     private val askNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -147,67 +160,42 @@ class MainActivity : ComponentActivity() {
 
         Scaffold(
             topBar = {
-                TopAppBar(
-                    title = { Text(tab.label) },
-                    navigationIcon = {
-                        if (tab == Tab.DONE) {
-                            IconButton(onClick = { tab = Tab.OPEN }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+                Header(
+                    title = tab.label,
+                    subtitle = if (tab == Tab.OPEN) open?.let { all -> subtitle(all.count { Care.inOpenList(it, now) }, now) } else null,
+                    onBack = if (tab == Tab.DONE) ({ tab = Tab.OPEN }) else null,
+                ) {
+                    when (tab) {
+                        Tab.OPEN -> IconButton(onClick = { tab = Tab.DONE }) { Icon(Icons.Default.CheckCircle, "Erledigte anzeigen") }
+                        Tab.CARE -> IconButton(onClick = { startActivity(EditorActivity.newCare(this@MainActivity, Area.HOUSE)) }) {
+                            Icon(Icons.Default.Add, "Neue Wartung")
                         }
-                    },
-                    actions = {
-                        if (tab == Tab.OPEN) {
-                            IconButton(onClick = { tab = Tab.DONE }) { Icon(Icons.Default.CheckCircle, "Erledigte anzeigen") }
+                        Tab.TEMPLATES -> IconButton(onClick = { startActivity(EditorActivity.editTemplate(this@MainActivity)) }) {
+                            Icon(Icons.Default.Add, "Neue Vorlage")
                         }
-                        if (tab == Tab.DONE && done.isNotEmpty()) {
-                            TextButton(onClick = { confirmClear = true }) { Text("Alle löschen") }
-                        }
-                        IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
-                            Icon(Icons.Default.Settings, "Einstellungen")
-                        }
-                    },
-                )
-            },
-            bottomBar = {
-                NavigationBar {
-                    (Tab.entries - Tab.DONE).forEach { t ->
-                        NavigationBarItem(
-                            selected = tab == t || (t == Tab.OPEN && tab == Tab.DONE), onClick = { tab = t },
-                            icon = {
-                                when (t) {
-                                    Tab.CALENDAR -> Icon(Icons.Default.DateRange, null)
-                                    Tab.CARE -> Icon(painterResource(R.drawable.ic_house), null)
-                                    Tab.TEMPLATES -> Icon(Icons.Default.Star, null)
-                                    else -> Icon(Icons.AutoMirrored.Filled.List, null)
-                                }
-                            },
-                            label = { Text(t.label, maxLines = 1) },
-                        )
+                        Tab.DONE -> if (done.isNotEmpty()) TextButton(onClick = { confirmClear = true }) { Text("Alle löschen") }
+                        Tab.CALENDAR -> Unit
+                    }
+                    IconButton(onClick = { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }) {
+                        Icon(Icons.Default.Settings, "Einstellungen")
                     }
                 }
             },
-            floatingActionButton = {
-                val name = when (tab) {
-                    Tab.OPEN, Tab.CALENDAR -> "Neues Todo"
-                    Tab.CARE -> "Neue Wartung"
-                    Tab.TEMPLATES -> "Neue Vorlage"
-                    Tab.DONE -> null
-                }
-                if (name != null) {
-                    ExtendedFloatingActionButton(
-                        onClick = {
+            bottomBar = {
+                Column(Modifier.navigationBarsPadding()) {
+                    if (tab != Tab.DONE) {
+                        // Im Kalender gilt gleich der gewählte Tag.
+                        InputBar { speak ->
                             startActivity(
-                                when (tab) {
-                                    Tab.CALENDAR -> EditorActivity.on(this, LocalDate.ofEpochDay(day))
-                                    Tab.CARE -> EditorActivity.newCare(this, Area.HOUSE)
-                                    Tab.TEMPLATES -> EditorActivity.editTemplate(this)
-                                    else -> EditorActivity.new(this)
+                                when {
+                                    tab == Tab.CALENDAR -> EditorActivity.on(this@MainActivity, LocalDate.ofEpochDay(day), speak)
+                                    speak -> EditorActivity.speak(this@MainActivity)
+                                    else -> EditorActivity.new(this@MainActivity)
                                 },
                             )
-                        },
-                        // Der Knopftext selbst ist für Screenreader unsichtbar.
-                        icon = { Icon(Icons.Default.Add, name) },
-                        text = { Text(name) },
-                    )
+                        }
+                    }
+                    Navigation(tab) { tab = it }
                 }
             },
             snackbarHost = { SnackbarHost(snackbar) },
@@ -256,6 +244,79 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun subtitle(count: Int, now: Long): String {
+        val today = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault()).format(todayFormat)
+        return "$today · " + if (count == 1) "1 Todo" else "$count Todos"
+    }
+
+    @Composable
+    private fun Header(title: String, subtitle: String?, onBack: (() -> Unit)?, actions: @Composable RowScope.() -> Unit) = Row(
+        Modifier.fillMaxWidth().statusBarsPadding().padding(start = if (onBack == null) 20.dp else 4.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Zurück") }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        actions()
+    }
+
+    /** Sieht aus wie ein Textfeld und öffnet die Eingabe; so liegt sie auf jeder Seite unten am Daumen. */
+    @Composable
+    private fun InputBar(onOpen: (speak: Boolean) -> Unit) {
+        val dimens = LocalDimens.current
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .border(2.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.weight(1f).heightIn(min = dimens.button).clip(CircleShape).clickable(role = Role.Button) { onOpen(false) }
+                    .clearAndSetSemantics {
+                        contentDescription = "Neues Todo"
+                        onClick {
+                            onOpen(false)
+                            true
+                        }
+                    }.padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Text("Neues Todo eintippen …", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            FilledIconButton(onClick = { onOpen(true) }, Modifier.size(dimens.button)) {
+                Icon(painterResource(R.drawable.ic_mic), "Todo einsprechen", Modifier.size(dimens.icon))
+            }
+        }
+    }
+
+    @Composable
+    private fun Navigation(tab: Tab, onPick: (Tab) -> Unit) = Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).padding(bottom = 4.dp).selectableGroup(),
+    ) {
+        (Tab.entries - Tab.DONE).forEach { t ->
+            val selected = tab == t || (t == Tab.OPEN && tab == Tab.DONE)
+            val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            Column(
+                Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).selectable(selected, role = Role.Tab) { onPick(t) }
+                    .heightIn(min = 48.dp).padding(vertical = 5.dp),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                val size = Modifier.size(LocalDimens.current.icon + 2.dp)
+                when (t) {
+                    Tab.CALENDAR -> Icon(Icons.Default.DateRange, null, size, color)
+                    Tab.CARE -> Icon(painterResource(R.drawable.ic_house), null, size, color)
+                    Tab.TEMPLATES -> Icon(Icons.Default.Star, null, size, color)
+                    else -> Icon(Icons.AutoMirrored.Filled.List, null, size, color)
+                }
+                Text(t.label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
+            }
+        }
+    }
+
     @Composable
     private fun BlockedHint() = Row(
         Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth()
@@ -275,23 +336,27 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun OpenList(todos: List<Todo>, now: Long, scope: CoroutineScope, snackbar: SnackbarHostState) {
-        if (todos.isEmpty()) return Empty("Nichts offen. Tippe auf „Neues Todo“ oder nimm eine Vorlage.")
+        if (todos.isEmpty()) return Empty("Nichts offen. Tippe unten ein, was zu tun ist, oder nimm eine Vorlage.")
         val zone = ZoneId.systemDefault()
-        val tomorrow = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        fun startOf(day: Long) = LocalDate.now(zone).plusDays(day).atStartOfDay(zone).toInstant().toEpochMilli()
         val groups = todos.groupBy {
             when {
                 it.dueAt == null -> "Ohne Zeit"
                 it.dueAt < now -> "Überfällig"
-                it.dueAt < tomorrow -> "Heute"
+                it.dueAt < startOf(1) -> "Heute"
+                it.dueAt < startOf(2) -> "Morgen"
                 else -> "Demnächst"
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
-            listOf("Überfällig", "Heute", "Demnächst", "Ohne Zeit").forEach { name ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            listOf("Überfällig", "Heute", "Morgen", "Demnächst", "Ohne Zeit").forEach { name ->
                 groups[name]?.let { group ->
-                    header(name)
-                    items(group, key = { it.id }) { todo ->
-                        TodoRow(todo, now, Modifier.animateItem()) { complete(todo, scope, snackbar) }
+                    header(name, late = name == "Überfällig")
+                    itemsIndexed(group, key = { _, it -> it.id }) { i, todo ->
+                        Column(Modifier.animateItem()) {
+                            if (i > 0) RowDivider()
+                            TodoRow(todo, now, Modifier) { complete(todo, scope, snackbar) }
+                        }
                     }
                 }
             }
@@ -307,18 +372,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun LazyListScope.header(name: String) = item(key = "header-$name") {
+    private fun LazyListScope.header(name: String, late: Boolean = false) = item(key = "header-$name") {
         Text(
-            name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
+            name, style = MaterialTheme.typography.titleSmall,
+            color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(start = 20.dp, top = LocalDimens.current.groupTop, bottom = 2.dp),
         )
     }
+
+    /** Beginnt erst unter dem Text, damit die Häkchen eine ruhige Spalte bilden. */
+    @Composable
+    private fun RowDivider() = HorizontalDivider(
+        Modifier.padding(start = LocalDimens.current.touch + 8.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant,
+    )
 
     @Composable
     private fun TodoRow(todo: Todo, now: Long, modifier: Modifier, onDone: () -> Unit) = EntryRow(
         todo, now, ZoneId.systemDefault(), modifier.clickable { startActivity(EditorActivity.edit(this, todo.id)) },
     ) {
-        Checkbox(false, { onDone() }, Modifier.semantics { contentDescription = "${todo.title} erledigen" })
+        CheckRing(false, late = todo.dueAt != null && todo.dueAt < now, "${todo.title} erledigen", onDone)
     }
 
     /** Zeile im Kalender: abhaken lässt sich nur der nächste Termin. */
@@ -355,10 +427,7 @@ class MainActivity : ComponentActivity() {
                     Modifier.fillMaxWidth().heightIn(min = LocalDimens.current.row).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Checkbox(
-                        true, { scope.launch { app.repo.reopen(todo.id) } },
-                        Modifier.semantics { contentDescription = "${todo.title} wieder öffnen" },
-                    )
+                    CheckRing(true, late = false, "${todo.title} wieder öffnen") { scope.launch { app.repo.reopen(todo.id) } }
                     Column(Modifier.weight(1f)) {
                         Text(todo.title, textDecoration = TextDecoration.LineThrough)
                         Text(
@@ -375,7 +444,7 @@ class MainActivity : ComponentActivity() {
     private fun TemplateList(templates: List<Template>, scope: CoroutineScope, snackbar: SnackbarHostState) {
         if (templates.isEmpty()) return Empty("Noch keine Vorlagen. Lege eine für Notizen oder wiederkehrende Todos an.")
         val (recurring, quick) = templates.partition { it.repeat.repeats }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 88.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
             listOf("Schnelle Einträge" to quick, "Wiederkehrende Todos" to recurring).forEach { (name, group) ->
                 if (group.isEmpty()) return@forEach
                 header(name)

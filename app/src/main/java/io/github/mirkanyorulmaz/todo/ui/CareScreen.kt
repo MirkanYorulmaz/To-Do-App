@@ -56,7 +56,7 @@ fun CareScreen(
     val zone = ZoneId.systemDefault()
     val lastDone = history.filter { it.seriesId != null }.groupBy { it.seriesId }.mapValues { (_, all) -> all.maxOf { it.doneAt ?: 0 } }
     LazyColumn(
-        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+        Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(LocalDimens.current.gap),
     ) {
         item(key = "summary") { Summary(items, now, zone) }

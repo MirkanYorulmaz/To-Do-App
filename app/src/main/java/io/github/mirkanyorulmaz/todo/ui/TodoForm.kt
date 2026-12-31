@@ -6,13 +6,13 @@ import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -62,10 +62,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirkanyorulmaz.todo.R
@@ -159,15 +159,15 @@ fun ColumnScope.TodoForm(
         IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Abbrechen") }
         Text(
             if (initial.id == 0L) "Neues Todo" else "Todo bearbeiten", style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
-        if (initial.id == 0L) {
-            Spacer(Modifier.size(48.dp))
-        } else {
+        if (initial.id != 0L) {
             IconButton(onClick = { confirmDelete = true }) {
                 Icon(Icons.Default.Delete, "Löschen", tint = MaterialTheme.colorScheme.error)
             }
         }
+        // Oben, damit ihn die Tastatur nie verdeckt.
+        Button(onClick = ::save, enabled = title.text.isNotBlank() && !saving) { Text("Speichern") }
     }
     TitleField(title, { title = it.copy(text = it.text.take(Limits.TITLE)) }, Modifier.focusRequester(focus), onDone = ::save, onDictate = dictate)
 
@@ -187,7 +187,10 @@ fun ColumnScope.TodoForm(
                 }
                 FormTab.NOTE -> todo.note.ifBlank { "Keine" }
             }
-            TabButton(t, value, shown == t, enabled = t != FormTab.REMIND || canRemind, Modifier.weight(1f)) {
+            TabButton(t, value, shown == t, enabled = t != FormTab.REMIND || canRemind,
+                // Datum mit Uhrzeit ist der längste Wert.
+                Modifier.weight(if (t == FormTab.WHEN) 1.2f else 1f),
+            ) {
                 // Tastatur weg, damit die Einstellungen Platz haben.
                 focusManager.clearFocus()
                 tab = t
@@ -195,7 +198,7 @@ fun ColumnScope.TodoForm(
         }
     }
 
-    // Feste Höhe, damit „Speichern“ beim Wechseln der Reiter an seinem Platz bleibt.
+    // Feste Höhe, damit die Eingabe beim Wechseln der Reiter nicht springt.
     key(shown) {
         Column(
             Modifier.weight(1f, fill = false).height(LocalDimens.current.formHeight).verticalScroll(rememberScrollState()),
@@ -233,11 +236,6 @@ fun ColumnScope.TodoForm(
             }
         }
     }
-
-    Button(
-        onClick = ::save, enabled = title.text.isNotBlank() && !saving,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(LocalDimens.current.button),
-    ) { Text("Speichern") }
 
     if (confirmDelete) {
         AlertDialog(
@@ -284,7 +282,10 @@ private fun TitleField(
 ) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.titleLarge
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.padding(vertical = 4.dp).background(colors.surfaceContainerLow, RoundedCornerShape(16.dp)).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         BasicTextField(
             value = value, onValueChange = onChange,
             textStyle = style.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
@@ -299,7 +300,9 @@ private fun TitleField(
             },
             modifier = modifier.weight(1f),
         )
-        FilledTonalIconButton(onClick = onDictate) { Icon(painterResource(R.drawable.ic_mic), "Todo einsprechen") }
+        FilledTonalIconButton(onClick = onDictate, Modifier.size(LocalDimens.current.button)) {
+            Icon(painterResource(R.drawable.ic_mic), "Todo einsprechen", Modifier.size(LocalDimens.current.icon))
+        }
     }
 }
 
@@ -316,8 +319,10 @@ private fun TabButton(
     ) {
         Column(Modifier.padding(horizontal = 2.dp, vertical = LocalDimens.current.gap), horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(tab.icon, null, Modifier.size(LocalDimens.current.icon))
-            Text(tab.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Vier Reiter nebeneinander, deshalb wächst die Schrift hier nicht mit.
+            val style = MaterialTheme.typography.labelSmall
+            Text(tab.title, style = style, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -328,7 +333,7 @@ private fun QuickTile(title: String, hint: String, selected: Boolean, onClick: (
     val colors = MaterialTheme.colorScheme
     Surface(
         selected = selected, onClick = onClick, shape = RoundedCornerShape(14.dp),
-        color = if (selected) colors.primary else colors.surfaceContainerHighest,
+        color = if (selected) colors.primary else colors.surfaceContainerLow,
         contentColor = if (selected) colors.onPrimary else colors.onSurface,
     ) {
         Column(

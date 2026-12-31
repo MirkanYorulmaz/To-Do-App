@@ -146,12 +146,12 @@ class EditorActivity : ComponentActivity() {
         ) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 6.dp,
                 modifier = Modifier.padding(8.dp).widthIn(max = 640.dp).fillMaxWidth()
                     .clickable(remember { MutableInteractionSource() }, indication = null) { },
             ) {
-                Column(Modifier.padding(20.dp), content = content)
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), content = content)
             }
         }
     }
@@ -373,7 +373,8 @@ class EditorActivity : ComponentActivity() {
             intent(context, "new/${quick?.name.orEmpty()}").apply { quick?.let { putExtra(QUICK, it.name) } }
 
         /** Neues Todo an einem Kalendertag. */
-        fun on(context: Context, day: LocalDate): Intent = intent(context, "day/$day").putExtra(DAY, day.toEpochDay())
+        fun on(context: Context, day: LocalDate, speak: Boolean = false): Intent =
+            intent(context, "day/$day").putExtra(DAY, day.toEpochDay()).putExtra(VOICE, speak)
 
         fun newCare(context: Context, area: Area): Intent = intent(context, "care/${area.name}").putExtra(CARE, area.name)
 

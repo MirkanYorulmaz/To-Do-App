@@ -93,7 +93,7 @@ fun CalendarScreen(
         scope.launch { pager.animateScrollToPage(to) }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "month") {
             Card(
                 Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
