@@ -61,7 +61,6 @@ import kotlinx.coroutines.launch
 
 /** Mitte des Blätterbereichs; reicht hundert Jahre in beide Richtungen. */
 private const val CENTER = 1200
-private val rowHeight = 50.dp
 private val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.GERMAN)
 private val dayTitle = DateTimeFormatter.ofPattern("EEEE, d. MMMM", Locale.GERMAN)
 
@@ -94,7 +93,7 @@ fun CalendarScreen(
         scope.launch { pager.animateScrollToPage(to) }
     }
 
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item(key = "month") {
             Card(
                 Modifier.padding(horizontal = 12.dp, vertical = 4.dp).fillMaxWidth(), shape = RoundedCornerShape(28.dp),
@@ -120,7 +119,7 @@ fun CalendarScreen(
                         )
                     }
                 }
-                val height by animateDpAsState(rowHeight * (Agenda.days(month).size / 7), label = "Höhe")
+                val height by animateDpAsState((LocalDimens.current.day + 16.dp) * (Agenda.days(month).size / 7), label = "Höhe")
                 HorizontalPager(
                     pager, Modifier.fillMaxWidth().height(height).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.Top,
@@ -197,7 +196,7 @@ private fun Day(
         else -> ", ${openItems.size} Einträge"
     }
     Column(
-        modifier.height(rowHeight).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
+        modifier.height(LocalDimens.current.day + 16.dp).clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = label
                 this.selected = isSelected
@@ -205,7 +204,7 @@ private fun Day(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.padding(top = 2.dp).size(32.dp).clip(CircleShape)
+            Modifier.padding(top = 2.dp).size(LocalDimens.current.day - 1.dp).clip(CircleShape)
                 .background(if (isSelected) colors.primary else Color.Transparent)
                 .border(1.5.dp, if (isToday) colors.primary else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
@@ -222,7 +221,7 @@ private fun Day(
         }
         // Punkt für Todos, Haus und Auto als Symbol: ohne Legende verständlich.
         Row(
-            Modifier.height(14.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.height(13.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Area.entries.forEach { area ->

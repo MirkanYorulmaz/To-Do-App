@@ -13,12 +13,27 @@ import org.junit.Test
 
 class LookTest {
     @Test fun storedNamesAreRead() =
-        assertEquals(Look(ThemeColor.OCEAN, ThemeMode.DARK), Look.of("OCEAN", "DARK"))
+        assertEquals(Look(ThemeColor.SEA, ThemeMode.DARK), Look.of("SEA", "DARK"))
 
     @Test fun unknownNamesFallBackToDefault() {
         assertEquals(Look(), Look.of(null, null))
         assertEquals(Look(ThemeColor.SYSTEM, ThemeMode.LIGHT), Look.of("NEON", "LIGHT"))
-        assertEquals(Look(ThemeColor.ROSE, ThemeMode.SYSTEM), Look.of("ROSE", "dark"))
+        assertEquals(Look(ThemeColor.BERRY, ThemeMode.SYSTEM), Look.of("BERRY", "dark"))
+    }
+
+    /** Wer vor dem Update ein Farbthema gewählt hatte, behält ein ähnliches. */
+    @Test fun formerThemesMoveOn() {
+        val now = listOf("OCEAN", "LAVENDER", "ROSE", "GRAPHITE", "FOREST", "SUNSET").map { Look.of(it, null).color }
+        val expected = listOf(
+            ThemeColor.SEA, ThemeColor.BERRY, ThemeColor.BERRY, ThemeColor.CLEAR, ThemeColor.FOREST, ThemeColor.SUNSET,
+        )
+        assertEquals(expected, now)
+    }
+
+    @Test fun nightIsAlwaysDark() {
+        assertTrue(Look(ThemeColor.NIGHT, ThemeMode.LIGHT).dark(systemDark = false))
+        assertFalse(Look(ThemeColor.CLEAR, ThemeMode.LIGHT).dark(systemDark = true))
+        assertEquals(Color.Black, palette(ThemeColor.NIGHT, dark = false).surface)
     }
 
     @Test fun modeOverridesSystem() {
@@ -47,6 +62,10 @@ class LookTest {
                 c.onTertiaryContainer to c.tertiaryContainer,
                 c.error to c.surface,
                 c.primary to c.surface,
+                c.tertiary to c.surfaceContainerLow,
+                c.error to c.surfaceContainerLow,
+                c.primary to c.surfaceContainerLow,
+                c.inversePrimary to c.inverseSurface,
             ).forEachIndexed { i, (text, ground) ->
                 assertTrue("$color dunkel=$dark Paar $i", contrast(text, ground) >= 4.5f)
             }
@@ -55,6 +74,6 @@ class LookTest {
 
     @Test fun darkThemesAreDark() = ThemeColor.entries.forEach {
         assertTrue(palette(it, dark = true).surface.luminance() < 0.05f)
-        assertTrue(palette(it, dark = false).surface.luminance() > 0.8f)
+        assertTrue(it.alwaysDark || palette(it, dark = false).surface.luminance() > 0.8f)
     }
 }

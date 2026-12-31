@@ -10,13 +10,23 @@ import kotlinx.coroutines.flow.asStateFlow
 
 enum class ThemeColor(val label: String) {
     /** Farben des Hintergrundbilds, gibt es ab Android 12. */
-    SYSTEM("Systemfarbe"),
+    SYSTEM("Hintergrund"),
+    CLEAR("Klar"),
     FOREST("Wald"),
-    OCEAN("Ozean"),
+    SEA("Meer"),
     SUNSET("Abendrot"),
-    LAVENDER("Lavendel"),
-    ROSE("Rose"),
-    GRAPHITE("Graphit"),
+    BERRY("Beere"),
+    NIGHT("Nacht");
+
+    /** „Nacht“ hat keine helle Fassung. */
+    val alwaysDark get() = this == NIGHT
+
+    companion object {
+        /** Bis Version 1.1.78 gab es andere Farbthemen; jedes geht in das ähnlichste neue über. */
+        private val renamed = mapOf("OCEAN" to SEA, "LAVENDER" to BERRY, "ROSE" to BERRY, "GRAPHITE" to CLEAR)
+
+        fun of(name: String?) = entries.find { it.name == name } ?: renamed[name]
+    }
 }
 
 enum class ThemeMode(val label: String) {
@@ -29,11 +39,22 @@ enum class ThemeMode(val label: String) {
     }
 }
 
+/** Größe von Einträgen, Knöpfen und Schrift in Listen, Widgets und Eingabe. */
+enum class EntrySize(val label: String) {
+    TINY("Sehr klein"), SMALL("Klein"), MEDIUM("Mittel"), LARGE("Groß");
+
+    companion object {
+        fun of(name: String?) = entries.find { it.name == name } ?: SMALL
+    }
+}
+
 data class Look(val color: ThemeColor = ThemeColor.SYSTEM, val mode: ThemeMode = ThemeMode.SYSTEM) {
+    fun dark(systemDark: Boolean) = color.alwaysDark || mode.dark(systemDark)
+
     companion object {
         /** Unbekannte Namen, z. B. aus einer neueren Version, fallen auf den Standard zurück. */
         fun of(color: String?, mode: String?) = Look(
-            ThemeColor.entries.find { it.name == color } ?: ThemeColor.SYSTEM,
+            ThemeColor.of(color) ?: ThemeColor.SYSTEM,
             ThemeMode.entries.find { it.name == mode } ?: ThemeMode.SYSTEM,
         )
     }
@@ -62,6 +83,14 @@ class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(Look.of(prefs.getString("color", null), prefs.getString("mode", null)))
     val look: StateFlow<Look> = state.asStateFlow()
+
+    private val sizeState = MutableStateFlow(EntrySize.of(prefs.getString("size", null)))
+    val size: StateFlow<EntrySize> = sizeState.asStateFlow()
+
+    fun setSize(size: EntrySize) {
+        prefs.edit { putString("size", size.name) }
+        sizeState.value = size
+    }
 
     private val vibrateState = MutableStateFlow(prefs.getBoolean("vibrate", false))
 

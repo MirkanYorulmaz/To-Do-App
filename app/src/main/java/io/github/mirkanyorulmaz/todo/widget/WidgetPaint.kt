@@ -12,7 +12,6 @@ import androidx.compose.ui.graphics.toArgb
 import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.app
 import io.github.mirkanyorulmaz.todo.data.Look
-import io.github.mirkanyorulmaz.todo.data.ThemeMode
 import io.github.mirkanyorulmaz.todo.ui.colorsFor
 
 /** Farbrollen der Widgets: Standardfarbe aus den Ressourcen und Gegenstück im gewählten Thema. */
@@ -62,7 +61,6 @@ class WidgetPaint(private val context: Context) {
 
     @RequiresApi(31)
     private fun argb(tone: Tone, night: Boolean): Int {
-        val dark = if (look.mode == ThemeMode.SYSTEM) night else look.mode == ThemeMode.DARK
-        return tone.pick(colorsFor(context, look.color, dark)).toArgb()
+        return tone.pick(colorsFor(context, look.color, look.dark(night))).toArgb()
     }
 }

@@ -71,6 +71,7 @@ object Widgets {
 
         val open = context.app.repo.openList()
         val paint = WidgetPaint(context)
+        val size = WidgetSize(context)
         val templates = context.app.repo.dao.templates().filter { it.inWidget }.take(3)
         lineIds.forEach { id ->
             val views = RemoteViews(context.packageName, R.layout.widget_line)
@@ -84,6 +85,7 @@ object Widgets {
             paint.background(views, Tone.CHIP, R.id.template_1, R.id.template_2, R.id.template_3)
             paint.text(views, Tone.TEXT, R.id.template_1, R.id.template_2, R.id.template_3)
             paint.text(views, Tone.TEXT_SOFT, R.id.empty)
+            size.templates(views)
             bindTemplates(context, views, if (height == 0 || height >= TEMPLATE_ROW_MIN_HEIGHT) templates else emptyList())
             bindList(context, views, "todo://list/$id")
             manager.updateAppWidget(id, views)
@@ -98,6 +100,7 @@ object Widgets {
         ids.forEach { id ->
             val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0)
             val views = RemoteViews(context.packageName, R.layout.widget_care)
+            WidgetSize(context).care(views)
             paint.background(views, Tone.BACKGROUND, android.R.id.background)
             paint.background(views, Tone.ACCENT, R.id.care_overview)
             paint.text(views, Tone.ON_ACCENT, R.id.care_label, R.id.care_summary)
@@ -132,6 +135,7 @@ object Widgets {
     }
 
     private fun bindBar(context: Context, views: RemoteViews, open: List<Todo>, paint: WidgetPaint) {
+        WidgetSize(context).bar(views)
         paint.background(views, Tone.BACKGROUND, android.R.id.background)
         paint.background(views, Tone.ACCENT, R.id.add)
         paint.icon(views, Tone.ON_ACCENT, R.id.add_icon)
@@ -197,16 +201,20 @@ class ListWidgetService : RemoteViewsService() {
         override fun getCount() = todos.size
 
         override fun getViewAt(position: Int): RemoteViews {
-            val views = RemoteViews(context.packageName, R.layout.widget_item)
+            val size = WidgetSize(context)
+            val views = RemoteViews(context.packageName, size.item)
             val todo = todos.getOrNull(position) ?: return views
             val now = System.currentTimeMillis()
             val zone = ZoneId.systemDefault()
             val due = when {
                 todo.dueAt == null -> ""
-                care -> "${Care.remaining(todo.dueAt, now, zone).replaceFirstChar { it.uppercase() }} · ${Labels.date(todo.dueAt, zone)}"
+                care -> Care.remaining(todo.dueAt, now, zone).replaceFirstChar { it.uppercase() } +
+                    // In einer Zeile bliebe sonst zu wenig Platz für den Titel.
+                    if (size.oneLine) "" else " · ${Labels.date(todo.dueAt, zone)}"
                 else -> Labels.due(todo.dueAt, now, zone) + if (todo.repeat.repeats) " ↻" else ""
             }
             val overdue = todo.dueAt != null && todo.dueAt < now
+            size.item(views)
             val paint = WidgetPaint(context)
             paint.icon(views, Tone.TEXT_SOFT, R.id.check)
             paint.text(views, Tone.TEXT, R.id.title)
@@ -231,7 +239,7 @@ class ListWidgetService : RemoteViewsService() {
         }
 
         override fun getLoadingView(): RemoteViews? = null
-        override fun getViewTypeCount() = 1
+        override fun getViewTypeCount() = 2 // widget_item und widget_item_line
         override fun getItemId(position: Int) = todos.getOrNull(position)?.id ?: 0
         override fun hasStableIds() = true
     }

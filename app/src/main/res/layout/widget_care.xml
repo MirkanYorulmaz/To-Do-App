@@ -10,8 +10,9 @@
     android:padding="8dp">
 
     <LinearLayout
+        android:id="@+id/bar"
         android:layout_width="match_parent"
-        android:layout_height="48dp"
+        android:layout_height="42dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -55,15 +56,15 @@
 
             <ImageView
                 android:id="@+id/add_house_plus"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_add" />
 
             <ImageView
                 android:id="@+id/add_house_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_house" />
         </LinearLayout>
@@ -75,15 +76,15 @@
 
             <ImageView
                 android:id="@+id/add_car_plus"
-                android:layout_width="16dp"
-                android:layout_height="16dp"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_add" />
 
             <ImageView
                 android:id="@+id/add_car_icon"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
                 android:importantForAccessibility="no"
                 android:src="@drawable/ic_car" />
         </LinearLayout>

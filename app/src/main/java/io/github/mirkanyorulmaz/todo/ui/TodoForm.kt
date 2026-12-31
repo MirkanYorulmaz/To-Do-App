@@ -6,13 +6,13 @@ import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -36,6 +36,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -61,16 +62,21 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.mirkanyorulmaz.todo.R
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.Limits
+import io.github.mirkanyorulmaz.todo.data.Phrases
 import io.github.mirkanyorulmaz.todo.data.QuickTime
 import io.github.mirkanyorulmaz.todo.data.RepeatRule
 import io.github.mirkanyorulmaz.todo.data.RepeatUnit
@@ -102,8 +108,8 @@ fun ColumnScope.TodoForm(
     onTemplate: (Template) -> Unit,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
-    /** Dazu, womit der Termin gewählt wurde: Schnellzeit oder Minuten ab jetzt. */
-    onSave: (Todo, QuickTime?, Int?) -> Unit,
+    /** Dazu, womit der Termin gewählt wurde: Schnellzeit oder Minuten ab jetzt, oder ob er aus dem Text stammt. */
+    onSave: (Todo, QuickTime?, Int?, fromText: Boolean) -> Unit,
     onUnsaved: (Boolean) -> Unit,
 ) {
     val now = remember { System.currentTimeMillis() }
@@ -117,10 +123,62 @@ fun ColumnScope.TodoForm(
     var confirmDelete by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
+
+    // Zeitangaben im Text gelten nur bei neuen Todos, und nicht die, die schon in der Vorlage stehen.
+    val recognizes = initial.id == 0L
+    var ignored by remember { mutableStateOf(Phrases.parse(initial.title, now, zone).phrases.toSet()) }
+    var found by remember { mutableStateOf(Phrases.Found()) }
+    /** Von Hand gewählter Tag; eine Uhrzeit im Text gilt dann für ihn. */
+    var pickedDay by remember {
+        mutableStateOf(initial.dueAt?.takeIf { dayChosen }?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() })
+    }
+    val dueFromText = found.dueAt != null && todo.dueAt == found.dueAt
+    val repeatFromText = found.repeat.repeats && todo.repeat == found.repeat
+
+    /** Neue Angaben im Text übernehmen. Von Hand Geändertes bleibt, bis im Text eine andere Angabe steht. */
+    fun recognize() {
+        if (!recognizes) return
+        val new = Phrases.parse(title.text, System.currentTimeMillis(), zone, pickedDay, ignored)
+        if (new.phrases == found.phrases) {
+            // Gleiche Angaben, nur verschoben: Der Termin bleibt, wie er ist.
+            found = found.copy(hits = new.hits)
+            return
+        }
+        if (new.dueAt != null) {
+            todo = todo.copy(dueAt = new.dueAt, repeat = if (new.repeat.repeats || repeatFromText) new.repeat else todo.repeat)
+            quick = null
+            custom = null
+            dayOpen = !new.namesDay && pickedDay == null
+        } else {
+            // Angabe wieder gelöscht: zurück zum Vorschlag.
+            if (repeatFromText) todo = todo.copy(repeat = initial.repeat)
+            if (dueFromText) {
+                val repeat = if (initial.dueAt == null) initial.repeat else todo.repeat
+                todo = todo.copy(dueAt = initial.dueAt, repeat = repeat)
+                quick = initialQuick ?: QuickTime.NONE.takeIf { initial.dueAt == null }
+                custom = initialMinutes
+                dayOpen = initial.dueAt == null || !dayChosen
+            }
+        }
+        found = new
+    }
+
+    fun ignore(repeat: Boolean) {
+        // Der Termin kann auch allein aus der Wiederholung folgen, z. B. bei „jeden Dienstag“.
+        ignored = ignored + found.hits.filter { it.repeat == repeat }.ifEmpty { found.hits }.map { it.text }
+        recognize()
+    }
+
+    fun setTitle(value: TextFieldValue) {
+        val changed = value.text != title.text
+        title = value.copy(text = value.text.take(Limits.TITLE))
+        if (changed) recognize()
+    }
+
     val dictate = rememberDictation(onNothing = { focus.requestFocus() }) { spoken ->
         // An vorhandenen Text anhängen, z. B. an „Einkaufen: “ aus einer Vorlage.
         val text = if (title.text.isBlank()) spoken.replaceFirstChar { it.uppercase() } else "${title.text.trimEnd()} $spoken"
-        title = TextFieldValue(text, TextRange(text.length))
+        setTitle(TextFieldValue(text, TextRange(text.length)))
     }
 
     // Ein neues Todo ohne Text und Notiz ist noch nichts, was verloren gehen könnte.
@@ -130,7 +188,8 @@ fun ColumnScope.TodoForm(
     fun save() {
         if (title.text.isBlank() || saving) return
         saving = true
-        onSave(todo.copy(title = title.text.trim(), note = todo.note.trim()), quick, custom)
+        val name = Phrases.strip(title.text, found.hits)
+        onSave(todo.copy(title = name, note = todo.note.trim()), quick, custom, dueFromText)
     }
 
     /** [q] und [minutes] merken, womit der Termin gewählt wurde. */
@@ -138,14 +197,19 @@ fun ColumnScope.TodoForm(
         quick = q
         custom = minutes
         dayOpen = at == null
+        // Bei „in einer Stunde“ geht es nicht um einen bestimmten Tag.
+        val names = at != null && minutes == null && (q == null || q == QuickTime.TOMORROW || q == QuickTime.NEXT_WEEK)
+        pickedDay = if (names) Instant.ofEpochMilli(at).atZone(zone).toLocalDate() else null
         todo = todo.copy(dueAt = at, repeat = if (at == null) RepeatRule() else todo.repeat)
     }
 
     /** Ohne gewählten Tag gilt immer der nächste, an dem die Uhrzeit noch kommt, auch nach mehrmaligem Drehen. */
     fun setTime(time: LocalTime) {
         val open = dayOpen
+        val picked = pickedDay
         setDue(Schedule.withTime(if (open) null else todo.dueAt, time, System.currentTimeMillis(), zone))
         dayOpen = open
+        pickedDay = picked
     }
 
     var started by rememberSaveable { mutableStateOf(false) }
@@ -159,17 +223,26 @@ fun ColumnScope.TodoForm(
         IconButton(onClick = onCancel) { Icon(Icons.Default.Close, "Abbrechen") }
         Text(
             if (initial.id == 0L) "Neues Todo" else "Todo bearbeiten", style = MaterialTheme.typography.titleMedium,
-            textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).padding(start = 4.dp),
         )
-        if (initial.id == 0L) {
-            Spacer(Modifier.size(48.dp))
-        } else {
+        if (initial.id != 0L) {
             IconButton(onClick = { confirmDelete = true }) {
                 Icon(Icons.Default.Delete, "Löschen", tint = MaterialTheme.colorScheme.error)
             }
         }
+        // Oben, damit ihn die Tastatur nie verdeckt.
+        Button(onClick = ::save, enabled = title.text.isNotBlank() && !saving) { Text("Speichern") }
     }
-    TitleField(title, { title = it.copy(text = it.text.take(Limits.TITLE)) }, Modifier.focusRequester(focus), onDone = ::save, onDictate = dictate)
+    TitleField(
+        title, ::setTitle, found.hits, hint = if (recognizes) "z. B. Pizza in 20 Min" else "Was ist zu tun?",
+        Modifier.focusRequester(focus), onDone = ::save, onDictate = dictate,
+    )
+    if (dueFromText || repeatFromText) {
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (dueFromText) FoundChip(Labels.due(found.dueAt!!, now, zone), Icons.Default.DateRange, "Zeit") { ignore(repeat = false) }
+            if (repeatFromText) FoundChip(Labels.repeat(found.repeat), Icons.Default.Refresh, "Wiederholung") { ignore(repeat = true) }
+        }
+    }
 
     val due = todo.dueAt
     val canRemind = due != null
@@ -187,7 +260,10 @@ fun ColumnScope.TodoForm(
                 }
                 FormTab.NOTE -> todo.note.ifBlank { "Keine" }
             }
-            TabButton(t, value, shown == t, enabled = t != FormTab.REMIND || canRemind, Modifier.weight(1f)) {
+            TabButton(t, value, shown == t, enabled = t != FormTab.REMIND || canRemind,
+                // Datum mit Uhrzeit ist der längste Wert.
+                Modifier.weight(if (t == FormTab.WHEN) 1.2f else 1f),
+            ) {
                 // Tastatur weg, damit die Einstellungen Platz haben.
                 focusManager.clearFocus()
                 tab = t
@@ -195,10 +271,10 @@ fun ColumnScope.TodoForm(
         }
     }
 
-    // Feste Höhe, damit „Speichern“ beim Wechseln der Reiter an seinem Platz bleibt.
+    // Feste Höhe, damit die Eingabe beim Wechseln der Reiter nicht springt.
     key(shown) {
         Column(
-            Modifier.weight(1f, fill = false).height(520.dp).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).height(LocalDimens.current.formHeight).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (shown) {
@@ -233,11 +309,6 @@ fun ColumnScope.TodoForm(
             }
         }
     }
-
-    Button(
-        onClick = ::save, enabled = title.text.isNotBlank() && !saving,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp),
-    ) { Text("Speichern") }
 
     if (confirmDelete) {
         AlertDialog(
@@ -280,28 +351,50 @@ private fun rememberDictation(onNothing: () -> Unit, onText: (String) -> Unit): 
 
 @Composable
 private fun TitleField(
-    value: TextFieldValue, onChange: (TextFieldValue) -> Unit, modifier: Modifier, onDone: () -> Unit, onDictate: () -> Unit,
+    value: TextFieldValue, onChange: (TextFieldValue) -> Unit, hits: List<Phrases.Hit>, hint: String, modifier: Modifier, onDone: () -> Unit, onDictate: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.titleLarge
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.padding(vertical = 4.dp).background(colors.surfaceContainerLow, RoundedCornerShape(16.dp)).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         BasicTextField(
             value = value, onValueChange = onChange,
             textStyle = style.copy(color = colors.onSurface), cursorBrush = SolidColor(colors.primary),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onDone() }),
             maxLines = 4,
+            // Hervorgehoben ist, was als Zeitangabe zählt und nach dem Speichern nicht mehr im Text steht.
+            visualTransformation = { text ->
+                val marked = AnnotatedString.Builder(text).apply {
+                    hits.filter { it.range.last < text.length }.forEach {
+                        addStyle(SpanStyle(colors.onSecondaryContainer, background = colors.secondaryContainer), it.range.first, it.range.last + 1)
+                    }
+                }
+                TransformedText(marked.toAnnotatedString(), OffsetMapping.Identity)
+            },
             decorationBox = { field ->
-                Box(Modifier.heightIn(min = 48.dp).padding(start = 8.dp, end = 8.dp), contentAlignment = Alignment.CenterStart) {
-                    if (value.text.isEmpty()) Text("Was ist zu tun?", style = style, color = colors.onSurfaceVariant)
+                Box(Modifier.heightIn(min = LocalDimens.current.button).padding(horizontal = 8.dp, vertical = 4.dp), contentAlignment = Alignment.CenterStart) {
+                    if (value.text.isEmpty()) Text(hint, style = style, color = colors.onSurfaceVariant)
                     field()
                 }
             },
             modifier = modifier.weight(1f),
         )
-        FilledTonalIconButton(onClick = onDictate) { Icon(painterResource(R.drawable.ic_mic), "Todo einsprechen") }
+        FilledTonalIconButton(onClick = onDictate, Modifier.size(LocalDimens.current.button)) {
+            Icon(painterResource(R.drawable.ic_mic), "Todo einsprechen", Modifier.size(LocalDimens.current.icon))
+        }
     }
 }
+
+/** Zeigt, was im Text erkannt wurde; das Kreuz macht daraus wieder gewöhnlichen Text. */
+@Composable
+private fun FoundChip(value: String, icon: ImageVector, what: String, onIgnore: () -> Unit) = InputChip(
+    selected = true, onClick = onIgnore, label = { Text(value) },
+    leadingIcon = { Icon(icon, null, Modifier.size(18.dp)) },
+    trailingIcon = { Icon(Icons.Default.Close, "$what nicht übernehmen", Modifier.size(18.dp)) },
+)
 
 @Composable
 private fun TabButton(
@@ -314,10 +407,12 @@ private fun TabButton(
         contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
         modifier = modifier.alpha(if (enabled) 1f else 0.38f),
     ) {
-        Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(tab.icon, null)
-            Text(tab.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.padding(horizontal = 2.dp, vertical = LocalDimens.current.gap), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(tab.icon, null, Modifier.size(LocalDimens.current.icon))
+            // Vier Reiter nebeneinander, deshalb wächst die Schrift hier nicht mit.
+            val style = MaterialTheme.typography.labelSmall
+            Text(tab.title, style = style, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(value, style = style, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -328,11 +423,11 @@ private fun QuickTile(title: String, hint: String, selected: Boolean, onClick: (
     val colors = MaterialTheme.colorScheme
     Surface(
         selected = selected, onClick = onClick, shape = RoundedCornerShape(14.dp),
-        color = if (selected) colors.primary else colors.surfaceContainerHighest,
+        color = if (selected) colors.primary else colors.surfaceContainerLow,
         contentColor = if (selected) colors.onPrimary else colors.onSurface,
     ) {
         Column(
-            Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.heightIn(min = LocalDimens.current.button).padding(horizontal = 14.dp, vertical = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Text(title, style = MaterialTheme.typography.labelLarge)

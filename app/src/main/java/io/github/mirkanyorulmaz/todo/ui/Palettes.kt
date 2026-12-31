@@ -1,199 +1,130 @@
 package io.github.mirkanyorulmaz.todo.ui
 
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 
-// Mit Googles material-color-utilities aus je einer Grundfarbe erzeugt; nicht von Hand ändern.
-
-/** #1B6B4F, hell */
-internal val ForestLight = lightColorScheme(
-    primary = Color(0xFF1E6B4F), onPrimary = Color(0xFFFFFFFF), primaryContainer = Color(0xFFA8F2CF),
-    onPrimaryContainer = Color(0xFF005139), inversePrimary = Color(0xFF8CD5B4), secondary = Color(0xFF4C6358),
-    onSecondary = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFCFE9DA), onSecondaryContainer = Color(0xFF354B41),
-    tertiary = Color(0xFF3E6374), onTertiary = Color(0xFFFFFFFF), tertiaryContainer = Color(0xFFC1E8FC),
-    onTertiaryContainer = Color(0xFF254B5B), background = Color(0xFFF5FBF5), onBackground = Color(0xFF171D1A),
-    surface = Color(0xFFF5FBF5), onSurface = Color(0xFF171D1A), surfaceVariant = Color(0xFFDBE5DD),
-    onSurfaceVariant = Color(0xFF404944), surfaceTint = Color(0xFF1E6B4F), inverseSurface = Color(0xFF2C322E),
-    inverseOnSurface = Color(0xFFECF2ED), error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A), outline = Color(0xFF707973),
-    outlineVariant = Color(0xFFBFC9C2), scrim = Color(0xFF000000), surfaceBright = Color(0xFFF5FBF5),
-    surfaceContainer = Color(0xFFEAEFEA), surfaceContainerHigh = Color(0xFFE4EAE4), surfaceContainerHighest = Color(0xFFDEE4DE),
-    surfaceContainerLow = Color(0xFFEFF5EF), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceDim = Color(0xFFD6DBD6),
+/** Grundfarben eines Themes; daraus entstehen alle Farbrollen und das Bild in der Auswahl. */
+internal class Tones(
+    val ground: Color, val card: Color, val text: Color, val textSoft: Color,
+    val accent: Color, val onAccent: Color, val soft: Color, val onSoft: Color,
+    val line: Color, val error: Color,
+    // Landschaft: Himmel oben und am Horizont, Sonne oder Mond, dann drei Ebenen von fern nach nah.
+    val sky: Color, val horizon: Color, val sun: Color, val far: Color, val middle: Color, val near: Color,
 )
 
-/** #1B6B4F, dunkel */
-internal val ForestDark = darkColorScheme(
-    primary = Color(0xFF8CD5B4), onPrimary = Color(0xFF003826), primaryContainer = Color(0xFF005139),
-    onPrimaryContainer = Color(0xFFA8F2CF), inversePrimary = Color(0xFF1E6B4F), secondary = Color(0xFFB3CCBE),
-    onSecondary = Color(0xFF1F352B), secondaryContainer = Color(0xFF354B41), onSecondaryContainer = Color(0xFFCFE9DA),
-    tertiary = Color(0xFFA6CCDF), onTertiary = Color(0xFF083544), tertiaryContainer = Color(0xFF254B5B),
-    onTertiaryContainer = Color(0xFFC1E8FC), background = Color(0xFF0F1512), onBackground = Color(0xFFDEE4DE),
-    surface = Color(0xFF0F1512), onSurface = Color(0xFFDEE4DE), surfaceVariant = Color(0xFF404944),
-    onSurfaceVariant = Color(0xFFBFC9C2), surfaceTint = Color(0xFF8CD5B4), inverseSurface = Color(0xFFDEE4DE),
-    inverseOnSurface = Color(0xFF2C322E), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), outline = Color(0xFF8A938D),
-    outlineVariant = Color(0xFF404944), scrim = Color(0xFF000000), surfaceBright = Color(0xFF353B37),
-    surfaceContainer = Color(0xFF1B211E), surfaceContainerHigh = Color(0xFF252B28), surfaceContainerHighest = Color(0xFF303632),
-    surfaceContainerLow = Color(0xFF171D1A), surfaceContainerLowest = Color(0xFF0A0F0C), surfaceDim = Color(0xFF0F1512),
+internal fun scheme(t: Tones, dark: Boolean, inverseAccent: Color): ColorScheme {
+    val high = lerp(t.card, t.text, 0.04f)
+    val highest = lerp(t.card, t.text, 0.08f)
+    // Gelbton für „bald fällig“, in allen Themes gleich und vom Akzent gut zu unterscheiden.
+    val soon = if (dark) Color(0xFFF0C048) else Color(0xFF735300)
+    val soonSoft = if (dark) Color(0xFF574000) else Color(0xFFFFDF9B)
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = t.accent, onPrimary = t.onAccent, primaryContainer = t.soft, onPrimaryContainer = t.onSoft,
+        inversePrimary = inverseAccent, secondary = t.accent, onSecondary = t.onAccent,
+        secondaryContainer = t.soft, onSecondaryContainer = t.onSoft,
+        tertiary = soon, onTertiary = t.ground, tertiaryContainer = soonSoft,
+        onTertiaryContainer = if (dark) Color(0xFFFFDF9B) else Color(0xFF574000),
+        background = t.ground, onBackground = t.text, surface = t.ground, onSurface = t.text,
+        surfaceVariant = highest, onSurfaceVariant = t.textSoft, surfaceTint = t.accent,
+        inverseSurface = t.text, inverseOnSurface = t.ground, error = t.error, onError = t.ground,
+        errorContainer = if (dark) Color(0xFF93000A) else Color(0xFFFFDAD6),
+        onErrorContainer = if (dark) Color(0xFFFFDAD6) else Color(0xFF93000A),
+        outline = t.textSoft, outlineVariant = t.line, scrim = Color.Black,
+        surfaceBright = if (dark) highest else t.ground, surfaceDim = if (dark) t.ground else highest,
+        surfaceContainerLowest = t.ground, surfaceContainerLow = t.card, surfaceContainer = t.card,
+        surfaceContainerHigh = high, surfaceContainerHighest = highest,
+    )
+}
+
+internal val ClearLight = Tones(
+    ground = Color(0xFFFFFFFF), card = Color(0xFFF1F4F8), text = Color(0xFF14171C), textSoft = Color(0xFF57606C),
+    accent = Color(0xFF1B58F0), onAccent = Color(0xFFFFFFFF), soft = Color(0xFFDFE8FF), onSoft = Color(0xFF10388F),
+    line = Color(0xFFDFE3EA), error = Color(0xFFB3261E),
+    sky = Color(0xFFB5D2FF), horizon = Color(0xFFEEF5FF), sun = Color(0xFFFFD45C),
+    far = Color(0xFFA9C6F7), middle = Color(0xFF6F9DF0), near = Color(0xFF2F66DC),
 )
 
-/** #0B63A5, hell */
-internal val OceanLight = lightColorScheme(
-    primary = Color(0xFF36618E), onPrimary = Color(0xFFFFFFFF), primaryContainer = Color(0xFFD1E4FF),
-    onPrimaryContainer = Color(0xFF194975), inversePrimary = Color(0xFFA0CAFD), secondary = Color(0xFF535F70),
-    onSecondary = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFD7E3F8), onSecondaryContainer = Color(0xFF3B4858),
-    tertiary = Color(0xFF6B5778), onTertiary = Color(0xFFFFFFFF), tertiaryContainer = Color(0xFFF3DAFF),
-    onTertiaryContainer = Color(0xFF523F5F), background = Color(0xFFF8F9FF), onBackground = Color(0xFF191C20),
-    surface = Color(0xFFF8F9FF), onSurface = Color(0xFF191C20), surfaceVariant = Color(0xFFDFE2EB),
-    onSurfaceVariant = Color(0xFF43474E), surfaceTint = Color(0xFF36618E), inverseSurface = Color(0xFF2E3135),
-    inverseOnSurface = Color(0xFFEFF0F7), error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A), outline = Color(0xFF73777F),
-    outlineVariant = Color(0xFFC3C6CF), scrim = Color(0xFF000000), surfaceBright = Color(0xFFF8F9FF),
-    surfaceContainer = Color(0xFFECEEF4), surfaceContainerHigh = Color(0xFFE6E8EE), surfaceContainerHighest = Color(0xFFE1E2E8),
-    surfaceContainerLow = Color(0xFFF2F3FA), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceDim = Color(0xFFD8DAE0),
+internal val ClearDark = Tones(
+    ground = Color(0xFF121417), card = Color(0xFF1F2228), text = Color(0xFFEEF0F4), textSoft = Color(0xFFA8AFBB),
+    accent = Color(0xFF8FB2FF), onAccent = Color(0xFF0A2050), soft = Color(0xFF263A66), onSoft = Color(0xFFD8E4FF),
+    line = Color(0xFF2E323A), error = Color(0xFFFFB4AB),
+    sky = Color(0xFF0F1C3A), horizon = Color(0xFF29447F), sun = Color(0xFFF4E6B0),
+    far = Color(0xFF2B4784), middle = Color(0xFF1F3567), near = Color(0xFF16264B),
 )
 
-/** #0B63A5, dunkel */
-internal val OceanDark = darkColorScheme(
-    primary = Color(0xFFA0CAFD), onPrimary = Color(0xFF003258), primaryContainer = Color(0xFF194975),
-    onPrimaryContainer = Color(0xFFD1E4FF), inversePrimary = Color(0xFF36618E), secondary = Color(0xFFBBC7DB),
-    onSecondary = Color(0xFF253140), secondaryContainer = Color(0xFF3B4858), onSecondaryContainer = Color(0xFFD7E3F8),
-    tertiary = Color(0xFFD7BEE4), onTertiary = Color(0xFF3B2948), tertiaryContainer = Color(0xFF523F5F),
-    onTertiaryContainer = Color(0xFFF3DAFF), background = Color(0xFF111418), onBackground = Color(0xFFE1E2E8),
-    surface = Color(0xFF111418), onSurface = Color(0xFFE1E2E8), surfaceVariant = Color(0xFF43474E),
-    onSurfaceVariant = Color(0xFFC3C6CF), surfaceTint = Color(0xFFA0CAFD), inverseSurface = Color(0xFFE1E2E8),
-    inverseOnSurface = Color(0xFF2E3135), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), outline = Color(0xFF8D9199),
-    outlineVariant = Color(0xFF43474E), scrim = Color(0xFF000000), surfaceBright = Color(0xFF36393E),
-    surfaceContainer = Color(0xFF1D2024), surfaceContainerHigh = Color(0xFF272A2F), surfaceContainerHighest = Color(0xFF32353A),
-    surfaceContainerLow = Color(0xFF191C20), surfaceContainerLowest = Color(0xFF0B0E13), surfaceDim = Color(0xFF111418),
+internal val ForestLight = Tones(
+    ground = Color(0xFFF6FAF3), card = Color(0xFFE4EEDE), text = Color(0xFF17201A), textSoft = Color(0xFF4E5C51),
+    accent = Color(0xFF1F6B45), onAccent = Color(0xFFFFFFFF), soft = Color(0xFFC5E5C9), onSoft = Color(0xFF0E4429),
+    line = Color(0xFFD3DFCD), error = Color(0xFFB3261E),
+    sky = Color(0xFFC2E3C8), horizon = Color(0xFFF3F6D8), sun = Color(0xFFFFD867),
+    far = Color(0xFF9CCBA1), middle = Color(0xFF5A9F6F), near = Color(0xFF1F6B45),
 )
 
-/** #C2551D, hell */
-internal val SunsetLight = lightColorScheme(
-    primary = Color(0xFF8E4D2F), onPrimary = Color(0xFFFFFFFF), primaryContainer = Color(0xFFFFDBCD),
-    onPrimaryContainer = Color(0xFF71361A), inversePrimary = Color(0xFFFFB596), secondary = Color(0xFF77574A),
-    onSecondary = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFFFDBCD), onSecondaryContainer = Color(0xFF5D4034),
-    tertiary = Color(0xFF675F30), onTertiary = Color(0xFFFFFFFF), tertiaryContainer = Color(0xFFEFE3A9),
-    onTertiaryContainer = Color(0xFF4E471B), background = Color(0xFFFFF8F6), onBackground = Color(0xFF231A16),
-    surface = Color(0xFFFFF8F6), onSurface = Color(0xFF231A16), surfaceVariant = Color(0xFFF5DED5),
-    onSurfaceVariant = Color(0xFF53443E), surfaceTint = Color(0xFF8E4D2F), inverseSurface = Color(0xFF382E2A),
-    inverseOnSurface = Color(0xFFFFEDE7), error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A), outline = Color(0xFF85736C),
-    outlineVariant = Color(0xFFD8C2BA), scrim = Color(0xFF000000), surfaceBright = Color(0xFFFFF8F6),
-    surfaceContainer = Color(0xFFFCEAE4), surfaceContainerHigh = Color(0xFFF6E4DE), surfaceContainerHighest = Color(0xFFF1DFD9),
-    surfaceContainerLow = Color(0xFFFFF1EC), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceDim = Color(0xFFE8D6D0),
+internal val ForestDark = Tones(
+    ground = Color(0xFF0F1511), card = Color(0xFF1B251E), text = Color(0xFFE6EDE6), textSoft = Color(0xFFA6B4A9),
+    accent = Color(0xFF8BD3A2), onAccent = Color(0xFF04381D), soft = Color(0xFF24482F), onSoft = Color(0xFFCDEED3),
+    line = Color(0xFF2A362D), error = Color(0xFFFFB4AB),
+    sky = Color(0xFF0D2219), horizon = Color(0xFF2C5A40), sun = Color(0xFFF0ECC0),
+    far = Color(0xFF2A5A3E), middle = Color(0xFF1C4530), near = Color(0xFF122E20),
 )
 
-/** #C2551D, dunkel */
-internal val SunsetDark = darkColorScheme(
-    primary = Color(0xFFFFB596), onPrimary = Color(0xFF542106), primaryContainer = Color(0xFF71361A),
-    onPrimaryContainer = Color(0xFFFFDBCD), inversePrimary = Color(0xFF8E4D2F), secondary = Color(0xFFE6BEAE),
-    onSecondary = Color(0xFF442A1F), secondaryContainer = Color(0xFF5D4034), onSecondaryContainer = Color(0xFFFFDBCD),
-    tertiary = Color(0xFFD2C78F), onTertiary = Color(0xFF373106), tertiaryContainer = Color(0xFF4E471B),
-    onTertiaryContainer = Color(0xFFEFE3A9), background = Color(0xFF1A110E), onBackground = Color(0xFFF1DFD9),
-    surface = Color(0xFF1A110E), onSurface = Color(0xFFF1DFD9), surfaceVariant = Color(0xFF53443E),
-    onSurfaceVariant = Color(0xFFD8C2BA), surfaceTint = Color(0xFFFFB596), inverseSurface = Color(0xFFF1DFD9),
-    inverseOnSurface = Color(0xFF382E2A), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), outline = Color(0xFFA08D85),
-    outlineVariant = Color(0xFF53443E), scrim = Color(0xFF000000), surfaceBright = Color(0xFF423733),
-    surfaceContainer = Color(0xFF271E1A), surfaceContainerHigh = Color(0xFF322824), surfaceContainerHighest = Color(0xFF3D322E),
-    surfaceContainerLow = Color(0xFF231A16), surfaceContainerLowest = Color(0xFF140C09), surfaceDim = Color(0xFF1A110E),
+internal val SeaLight = Tones(
+    ground = Color(0xFFF2FAFB), card = Color(0xFFD9EFF1), text = Color(0xFF0D2126), textSoft = Color(0xFF456067),
+    accent = Color(0xFF00707F), onAccent = Color(0xFFFFFFFF), soft = Color(0xFFB4E5EA), onSoft = Color(0xFF00454F),
+    line = Color(0xFFC6E0E3), error = Color(0xFFB3261E),
+    sky = Color(0xFF9FE0E8), horizon = Color(0xFFFDF3D6), sun = Color(0xFFFF9F6B),
+    far = Color(0xFF5FC3CF), middle = Color(0xFF1F9BAB), near = Color(0xFF00707F),
 )
 
-/** #7A4FB5, hell */
-internal val LavenderLight = lightColorScheme(
-    primary = Color(0xFF6B538C), onPrimary = Color(0xFFFFFFFF), primaryContainer = Color(0xFFEDDCFF),
-    onPrimaryContainer = Color(0xFF533C73), inversePrimary = Color(0xFFD7BAFB), secondary = Color(0xFF645A70),
-    onSecondary = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFEBDDF7), onSecondaryContainer = Color(0xFF4C4357),
-    tertiary = Color(0xFF7F525B), onTertiary = Color(0xFFFFFFFF), tertiaryContainer = Color(0xFFFFD9DF),
-    onTertiaryContainer = Color(0xFF653B43), background = Color(0xFFFFF7FF), onBackground = Color(0xFF1D1A20),
-    surface = Color(0xFFFFF7FF), onSurface = Color(0xFF1D1A20), surfaceVariant = Color(0xFFE8E0EB),
-    onSurfaceVariant = Color(0xFF4A454E), surfaceTint = Color(0xFF6B538C), inverseSurface = Color(0xFF322F35),
-    inverseOnSurface = Color(0xFFF6EEF6), error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A), outline = Color(0xFF7B757F),
-    outlineVariant = Color(0xFFCCC4CF), scrim = Color(0xFF000000), surfaceBright = Color(0xFFFFF7FF),
-    surfaceContainer = Color(0xFFF3ECF4), surfaceContainerHigh = Color(0xFFEDE6EE), surfaceContainerHighest = Color(0xFFE7E0E8),
-    surfaceContainerLow = Color(0xFFF9F1F9), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceDim = Color(0xFFDFD8E0),
+internal val SeaDark = Tones(
+    ground = Color(0xFF0A1417), card = Color(0xFF15262A), text = Color(0xFFE1EEF0), textSoft = Color(0xFFA0B6BB),
+    accent = Color(0xFF6FD3DF), onAccent = Color(0xFF00363D), soft = Color(0xFF12464E), onSoft = Color(0xFFC2F0F5),
+    line = Color(0xFF22363B), error = Color(0xFFFFB4AB),
+    sky = Color(0xFF06202A), horizon = Color(0xFF16535F), sun = Color(0xFFFFE0B0),
+    far = Color(0xFF1B6270), middle = Color(0xFF114753), near = Color(0xFF0B303A),
 )
 
-/** #7A4FB5, dunkel */
-internal val LavenderDark = darkColorScheme(
-    primary = Color(0xFFD7BAFB), onPrimary = Color(0xFF3B255A), primaryContainer = Color(0xFF533C73),
-    onPrimaryContainer = Color(0xFFEDDCFF), inversePrimary = Color(0xFF6B538C), secondary = Color(0xFFCFC2DA),
-    onSecondary = Color(0xFF352D40), secondaryContainer = Color(0xFF4C4357), onSecondaryContainer = Color(0xFFEBDDF7),
-    tertiary = Color(0xFFF2B7C1), onTertiary = Color(0xFF4B252D), tertiaryContainer = Color(0xFF653B43),
-    onTertiaryContainer = Color(0xFFFFD9DF), background = Color(0xFF151218), onBackground = Color(0xFFE7E0E8),
-    surface = Color(0xFF151218), onSurface = Color(0xFFE7E0E8), surfaceVariant = Color(0xFF4A454E),
-    onSurfaceVariant = Color(0xFFCCC4CF), surfaceTint = Color(0xFFD7BAFB), inverseSurface = Color(0xFFE7E0E8),
-    inverseOnSurface = Color(0xFF322F35), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), outline = Color(0xFF958E99),
-    outlineVariant = Color(0xFF4A454E), scrim = Color(0xFF000000), surfaceBright = Color(0xFF3B383E),
-    surfaceContainer = Color(0xFF211E24), surfaceContainerHigh = Color(0xFF2C292F), surfaceContainerHighest = Color(0xFF37333A),
-    surfaceContainerLow = Color(0xFF1D1A20), surfaceContainerLowest = Color(0xFF100D12), surfaceDim = Color(0xFF151218),
+internal val SunsetLight = Tones(
+    ground = Color(0xFFFFF7F3), card = Color(0xFFFFE8DD), text = Color(0xFF2A1611), textSoft = Color(0xFF755247),
+    accent = Color(0xFFB83A17), onAccent = Color(0xFFFFFFFF), soft = Color(0xFFFFD0BB), onSoft = Color(0xFF7A2208),
+    line = Color(0xFFF3D3C5), error = Color(0xFF9C0F2E),
+    sky = Color(0xFFFF9F7A), horizon = Color(0xFFFFE3A8), sun = Color(0xFFFFF2C4),
+    far = Color(0xFFF0805A), middle = Color(0xFFD0522F), near = Color(0xFF8F2F1C),
 )
 
-/** #B3315F, hell */
-internal val RoseLight = lightColorScheme(
-    primary = Color(0xFF8D4A5C), onPrimary = Color(0xFFFFFFFF), primaryContainer = Color(0xFFFFD9E0),
-    onPrimaryContainer = Color(0xFF713344), inversePrimary = Color(0xFFFFB1C3), secondary = Color(0xFF75565D),
-    onSecondary = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFFFD9E0), onSecondaryContainer = Color(0xFF5B3F45),
-    tertiary = Color(0xFF7B5733), onTertiary = Color(0xFFFFFFFF), tertiaryContainer = Color(0xFFFFDCBE),
-    onTertiaryContainer = Color(0xFF60401E), background = Color(0xFFFFF8F7), onBackground = Color(0xFF22191B),
-    surface = Color(0xFFFFF8F7), onSurface = Color(0xFF22191B), surfaceVariant = Color(0xFFF3DDE0),
-    onSurfaceVariant = Color(0xFF514346), surfaceTint = Color(0xFF8D4A5C), inverseSurface = Color(0xFF382E30),
-    inverseOnSurface = Color(0xFFFEEDEF), error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A), outline = Color(0xFF847376),
-    outlineVariant = Color(0xFFD6C2C5), scrim = Color(0xFF000000), surfaceBright = Color(0xFFFFF8F7),
-    surfaceContainer = Color(0xFFFBEAEC), surfaceContainerHigh = Color(0xFFF5E4E6), surfaceContainerHighest = Color(0xFFEFDEE1),
-    surfaceContainerLow = Color(0xFFFFF0F2), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceDim = Color(0xFFE7D6D8),
+internal val SunsetDark = Tones(
+    ground = Color(0xFF1A100D), card = Color(0xFF2B1B16), text = Color(0xFFF8E6DF), textSoft = Color(0xFFCCACA1),
+    accent = Color(0xFFFF9D78), onAccent = Color(0xFF571800), soft = Color(0xFF66301D), onSoft = Color(0xFFFFDCCD),
+    line = Color(0xFF40291F), error = Color(0xFFFFB3C0),
+    sky = Color(0xFF3A1524), horizon = Color(0xFFA8412C), sun = Color(0xFFFFCA7A),
+    far = Color(0xFF7D2C26), middle = Color(0xFF55201F), near = Color(0xFF341417),
 )
 
-/** #B3315F, dunkel */
-internal val RoseDark = darkColorScheme(
-    primary = Color(0xFFFFB1C3), onPrimary = Color(0xFF551D2E), primaryContainer = Color(0xFF713344),
-    onPrimaryContainer = Color(0xFFFFD9E0), inversePrimary = Color(0xFF8D4A5C), secondary = Color(0xFFE4BDC4),
-    onSecondary = Color(0xFF43292F), secondaryContainer = Color(0xFF5B3F45), onSecondaryContainer = Color(0xFFFFD9E0),
-    tertiary = Color(0xFFEDBD92), onTertiary = Color(0xFF472A0A), tertiaryContainer = Color(0xFF60401E),
-    onTertiaryContainer = Color(0xFFFFDCBE), background = Color(0xFF191113), onBackground = Color(0xFFEFDEE1),
-    surface = Color(0xFF191113), onSurface = Color(0xFFEFDEE1), surfaceVariant = Color(0xFF514346),
-    onSurfaceVariant = Color(0xFFD6C2C5), surfaceTint = Color(0xFFFFB1C3), inverseSurface = Color(0xFFEFDEE1),
-    inverseOnSurface = Color(0xFF382E30), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), outline = Color(0xFF9E8C8F),
-    outlineVariant = Color(0xFF514346), scrim = Color(0xFF000000), surfaceBright = Color(0xFF413738),
-    surfaceContainer = Color(0xFF261D1F), surfaceContainerHigh = Color(0xFF312829), surfaceContainerHighest = Color(0xFF3C3234),
-    surfaceContainerLow = Color(0xFF22191B), surfaceContainerLowest = Color(0xFF140C0E), surfaceDim = Color(0xFF191113),
+internal val BerryLight = Tones(
+    ground = Color(0xFFFFF6FA), card = Color(0xFFFBE3EE), text = Color(0xFF2A1320), textSoft = Color(0xFF734D5D),
+    accent = Color(0xFFA81E5F), onAccent = Color(0xFFFFFFFF), soft = Color(0xFFFFCBDF), onSoft = Color(0xFF6F0D3C),
+    line = Color(0xFFF0CFDD), error = Color(0xFFB3261E),
+    sky = Color(0xFFFFBDD6), horizon = Color(0xFFFFEEDE), sun = Color(0xFFFFFFFF),
+    far = Color(0xFFF193B8), middle = Color(0xFFCF4F86), near = Color(0xFF8A1A52),
 )
 
-/** #5A6068, hell */
-internal val GraphiteLight = lightColorScheme(
-    primary = Color(0xFF565F6B), onPrimary = Color(0xFFFFFFFF), primaryContainer = Color(0xFFDAE3F1),
-    onPrimaryContainer = Color(0xFF3E4852), inversePrimary = Color(0xFFBEC7D4), secondary = Color(0xFF5A5F66),
-    onSecondary = Color(0xFFFFFFFF), secondaryContainer = Color(0xFFDEE3EB), onSecondaryContainer = Color(0xFF42474E),
-    tertiary = Color(0xFF526070), onTertiary = Color(0xFFFFFFFF), tertiaryContainer = Color(0xFFD5E4F7),
-    onTertiaryContainer = Color(0xFF3A4857), background = Color(0xFFFBF9FA), onBackground = Color(0xFF1B1C1D),
-    surface = Color(0xFFFBF9FA), onSurface = Color(0xFF1B1C1D), surfaceVariant = Color(0xFFE4E2E3),
-    onSurfaceVariant = Color(0xFF474748), surfaceTint = Color(0xFF565F6B), inverseSurface = Color(0xFF303031),
-    inverseOnSurface = Color(0xFFF2F0F1), error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF93000A), outline = Color(0xFF777778),
-    outlineVariant = Color(0xFFC8C6C7), scrim = Color(0xFF000000), surfaceBright = Color(0xFFFBF9FA),
-    surfaceContainer = Color(0xFFEFEDEE), surfaceContainerHigh = Color(0xFFEAE7E9), surfaceContainerHighest = Color(0xFFE4E2E3),
-    surfaceContainerLow = Color(0xFFF5F3F4), surfaceContainerLowest = Color(0xFFFFFFFF), surfaceDim = Color(0xFFDBD9DB),
+internal val BerryDark = Tones(
+    ground = Color(0xFF190E14), card = Color(0xFF2A1922), text = Color(0xFFF7E4EC), textSoft = Color(0xFFC9A8B7),
+    accent = Color(0xFFFF9DC4), onAccent = Color(0xFF5A0A33), soft = Color(0xFF5E2340), onSoft = Color(0xFFFFD8E6),
+    line = Color(0xFF402833), error = Color(0xFFFFB4AB),
+    sky = Color(0xFF2B0F22), horizon = Color(0xFF7D2D57), sun = Color(0xFFFFE3EE),
+    far = Color(0xFF6B2549), middle = Color(0xFF4A1833), near = Color(0xFF2F0F21),
 )
 
-/** #5A6068, dunkel */
-internal val GraphiteDark = darkColorScheme(
-    primary = Color(0xFFBEC7D4), onPrimary = Color(0xFF28313B), primaryContainer = Color(0xFF3E4852),
-    onPrimaryContainer = Color(0xFFDAE3F1), inversePrimary = Color(0xFF565F6B), secondary = Color(0xFFC2C7CF),
-    onSecondary = Color(0xFF2C3137), secondaryContainer = Color(0xFF42474E), onSecondaryContainer = Color(0xFFDEE3EB),
-    tertiary = Color(0xFFB9C8DA), onTertiary = Color(0xFF243240), tertiaryContainer = Color(0xFF3A4857),
-    onTertiaryContainer = Color(0xFFD5E4F7), background = Color(0xFF131314), onBackground = Color(0xFFE4E2E3),
-    surface = Color(0xFF131314), onSurface = Color(0xFFE4E2E3), surfaceVariant = Color(0xFF474748),
-    onSurfaceVariant = Color(0xFFC8C6C7), surfaceTint = Color(0xFFBEC7D4), inverseSurface = Color(0xFFE4E2E3),
-    inverseOnSurface = Color(0xFF303031), error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
-    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6), outline = Color(0xFF919091),
-    outlineVariant = Color(0xFF474748), scrim = Color(0xFF000000), surfaceBright = Color(0xFF39393A),
-    surfaceContainer = Color(0xFF1F2021), surfaceContainerHigh = Color(0xFF2A2A2B), surfaceContainerHighest = Color(0xFF343536),
-    surfaceContainerLow = Color(0xFF1B1C1D), surfaceContainerLowest = Color(0xFF0E0E0F), surfaceDim = Color(0xFF131314),
+/** Mit echtem Schwarz, das spart auf OLED-Bildschirmen Strom. */
+internal val Night = Tones(
+    ground = Color(0xFF000000), card = Color(0xFF16161D), text = Color(0xFFECEBF5), textSoft = Color(0xFFABA9BD),
+    accent = Color(0xFFB9A8FF), onAccent = Color(0xFF23105F), soft = Color(0xFF2F2857), onSoft = Color(0xFFE2DAFF),
+    line = Color(0xFF292933), error = Color(0xFFFFB4AB),
+    sky = Color(0xFF07061A), horizon = Color(0xFF2F2569), sun = Color(0xFFF3EFD8),
+    far = Color(0xFF322A6E), middle = Color(0xFF1F1A4B), near = Color(0xFF110E2C),
 )
