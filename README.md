@@ -3,6 +3,7 @@
 Android-App zum schnellen Eintragen von Todos, in der App oder direkt über ein Homescreen-Widget.
 
 - **Schnelleingabe:** Das Eingabefeld liegt auf jeder Seite unten am Daumen. Text eintippen, fertig: Vorausgewählt sind Zeit, Vorlauf und Vibration des letzten neuen Todos, anfangs eine Stunde ab jetzt. Oder eine andere Zeit antippen (15 Min., 1 Std., heute Abend, morgen, nächster Montag) oder eine beliebige Dauer wie „2 Std. 47 Min.“ eingeben.
+- **Zeit im Satz:** „Müll jeden Dienstag 18 Uhr“ oder „Pizza in 20 Min“ genügt: Die App erkennt Termin und Wiederholung beim Tippen und Einsprechen, hebt sie hervor und nimmt sie beim Speichern aus dem Text. Ein Tipp auf das Kreuz lässt den Text, wie er ist.
 - **Einsprechen:** Mikrofon in der App oder im Widget antippen; der gesprochene Text wird zum Todo (über die Spracherkennung des Handys).
 - **Eigener Timer:** übersichtlich in Reitern für Wann, Wiederholen, Erinnern und Notiz: Datum, Uhrzeit minutengenau, Wiederholung (alle n Minuten, Stunden, Tage, Wochen, Monate oder Jahre, Wochentage), Ende und beliebiger Vorlauf der Erinnerung.
 - **Haus & Auto:** Wartungen wie TÜV, Filterwechsel oder Heizung entlüften mit fast 90 nach Gruppen sortierten Vorschlägen, Abstand ab Erledigung oder festem Termin, Erinnerung und Verlauf. In der Liste „Offen“ erscheinen sie erst, wenn sie bald fällig sind.

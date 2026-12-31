@@ -17,6 +17,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import io.github.mirkanyorulmaz.todo.data.Area
 import io.github.mirkanyorulmaz.todo.data.Care
+import io.github.mirkanyorulmaz.todo.data.EntrySize
 import io.github.mirkanyorulmaz.todo.data.Labels
 import io.github.mirkanyorulmaz.todo.data.LastChoice
 import io.github.mirkanyorulmaz.todo.data.Look
@@ -524,6 +525,54 @@ class AppTest {
             shot("31-widgets-abendrot")
         } finally {
             context.app.settings.setLook(Look())
+        }
+    }
+
+    /** Ein Satz genügt: Termin und Wiederholung kommen aus dem Text, das Kreuz nimmt sie zurück. */
+    @Test fun sentenceSetsTime() {
+        start(MainActivity::class.java)
+        tap(By.desc("Neues Todo"))
+        find(By.clazz("android.widget.EditText")).text = "Müll rausbringen jeden Dienstag 18 Uhr"
+        find(By.desc("Wiederholung nicht übernehmen"))
+        shot("60-zeit-im-satz")
+        tap(By.text("Speichern"))
+        until("gespeichert") { open().size == 1 }
+        val todo = open().single()
+        assertEquals("Müll rausbringen", todo.title)
+        assertEquals(RepeatRule(RepeatUnit.WEEKS), todo.repeat)
+        val due = Instant.ofEpochMilli(todo.dueAt!!).atZone(ZoneId.systemDefault())
+        assertEquals("DI 18", "${Labels.days[due.dayOfWeek.ordinal].uppercase()} ${due.hour}")
+
+        tap(By.desc("Neues Todo"))
+        find(By.clazz("android.widget.EditText")).text = "Film Morgen"
+        tap(By.desc("Zeit nicht übernehmen"))
+        tap(By.text("Speichern"))
+        until("Text bleibt") { open().any { it.title == "Film Morgen" } }
+    }
+
+    /** Die Größe aus den Einstellungen gilt sofort in Liste und Widgets. */
+    @Test fun entrySize() {
+        runBlocking {
+            repo.save(Todo(title = "Geschenkidee notieren", dueAt = System.currentTimeMillis() + 3_600_000))
+            repo.save(Care.blank(Area.HOUSE, LocalDate.now(), ZoneId.systemDefault()).copy(title = "Filter wechseln"))
+        }
+        val heights = mutableListOf<Int>()
+        try {
+            listOf("Sehr klein", "Klein", "Groß").forEachIndexed { i, name ->
+                start(MainActivity::class.java)
+                tap(By.desc("Einstellungen"))
+                tap(By.text(name))
+                until("gemerkt") { context.app.settings.size.value == listOf(EntrySize.TINY, EntrySize.SMALL, EntrySize.LARGE)[i] }
+                device.pressBack()
+                heights += find(By.desc("Geschenkidee notieren erledigen")).visibleBounds.height()
+                shot("6${i + 1}-liste-$i")
+                start(WidgetHostActivity::class.java)
+                find(By.text("Geschenkidee notieren"))
+                shot("6${i + 1}-widgets-$i")
+            }
+            assertTrue("$heights", heights[0] < heights[1] && heights[1] < heights[2])
+        } finally {
+            context.app.settings.setSize(EntrySize.SMALL)
         }
     }
 

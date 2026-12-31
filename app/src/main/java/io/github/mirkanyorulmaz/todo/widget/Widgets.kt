@@ -208,7 +208,9 @@ class ListWidgetService : RemoteViewsService() {
             val zone = ZoneId.systemDefault()
             val due = when {
                 todo.dueAt == null -> ""
-                care -> "${Care.remaining(todo.dueAt, now, zone).replaceFirstChar { it.uppercase() }} · ${Labels.date(todo.dueAt, zone)}"
+                care -> Care.remaining(todo.dueAt, now, zone).replaceFirstChar { it.uppercase() } +
+                    // In einer Zeile bliebe sonst zu wenig Platz für den Titel.
+                    if (size.oneLine) "" else " · ${Labels.date(todo.dueAt, zone)}"
                 else -> Labels.due(todo.dueAt, now, zone) + if (todo.repeat.repeats) " ↻" else ""
             }
             val overdue = todo.dueAt != null && todo.dueAt < now

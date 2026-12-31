@@ -15,7 +15,8 @@ class WidgetSize(context: Context) {
     private val dimens = context.app.settings.size.value.dimens
     private val density = context.resources.displayMetrics.density
 
-    val item = if (dimens.oneLine) R.layout.widget_item_line else R.layout.widget_item
+    val oneLine get() = dimens.oneLine
+    val item = if (oneLine) R.layout.widget_item_line else R.layout.widget_item
 
     fun bar(views: RemoteViews) {
         height(views, dimens.button, R.id.bar)

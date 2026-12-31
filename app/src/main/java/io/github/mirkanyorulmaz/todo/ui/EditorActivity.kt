@@ -204,20 +204,20 @@ class EditorActivity : ComponentActivity() {
             intent.getBooleanExtra(VOICE, false), templates, zone,
             onTemplate = ::choose, onCancel = ::finish, onUnsaved = { unsaved = it },
             onDelete = { closeAfter("Gelöscht") { app.repo.delete(initial.id) } },
-            onSave = { todo, quick, minutes ->
-                if (blank) remember(todo, quick, minutes)
+            onSave = { todo, quick, minutes, fromText ->
+                if (blank) remember(todo, quick, minutes, fromText)
                 closeAfter { save(todo, initial) }
             },
         )
     }
 
     /** Für das nächste neue Todo. Wiederholung und Notiz gehören nur zu diesem einen. */
-    private fun remember(todo: Todo, quick: QuickTime?, minutes: Int?) {
+    private fun remember(todo: Todo, quick: QuickTime?, minutes: Int?, fromText: Boolean) {
         val time = todo.dueAt?.let { Instant.ofEpochMilli(it).atZone(zone).run { hour * 60 + minute } }
         val chosen = LastChoice(quick, minutes, time.takeIf { quick == null && minutes == null }, todo.leadMinutes, todo.vibrate)
-        // Den Tag hat der Kalender vorgegeben, das sagt nichts über die gewohnte Zeit.
+        // Vom Kalender vorgegeben oder im Text genannt: Das sagt nichts über die gewohnte Zeit.
         app.settings.last =
-            if (suggestsTime) chosen else app.settings.last.copy(leadMinutes = todo.leadMinutes, vibrate = todo.vibrate)
+            if (suggestsTime && !fromText) chosen else app.settings.last.copy(leadMinutes = todo.leadMinutes, vibrate = todo.vibrate)
     }
 
     @Composable

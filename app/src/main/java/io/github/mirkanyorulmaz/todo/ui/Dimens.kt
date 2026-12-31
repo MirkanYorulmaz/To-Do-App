@@ -31,7 +31,7 @@ class Dimens(
     val oneLine: Boolean = false,
 ) {
     /** Gerade so hoch, dass unter „Wann“ alles ohne Scrollen passt. */
-    val formHeight get() = wheel * 3 + day * 4 + button * 2 + 150.dp
+    val formHeight get() = wheel * 3 + day * 4 + button * 2 + 186.dp
 }
 
 private val sizes = mapOf(
