@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class)
 
 package io.github.mirkanyorulmaz.todo.ui
 
@@ -6,30 +6,27 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -90,7 +88,7 @@ class SettingsActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 Section("Aussehen") {
-                    ColorPicker(look.color) { setLook(look.copy(color = it)) }
+                    ThemePicker(look.color) { setLook(look.copy(color = it)) }
                     ChipRow {
                         ThemeMode.entries.forEach { m -> Choice(m.label, look.mode == m) { setLook(look.copy(mode = m)) } }
                     }
@@ -115,35 +113,46 @@ class SettingsActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ColorPicker(selected: ThemeColor, onPick: (ThemeColor) -> Unit) {
+    private fun ThemePicker(selected: ThemeColor, onPick: (ThemeColor) -> Unit) {
         val context = LocalContext.current
         val look by app.settings.look.collectAsStateWithLifecycle()
         val dark = look.mode.dark(isSystemInDarkTheme())
         // Ohne Farben des Hintergrundbilds ist „Wald“ der Standard.
         val shown = if (hasDynamicColors) selected else selected.takeIf { it != ThemeColor.SYSTEM } ?: ThemeColor.FOREST
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ThemeColor.entries.filter { hasDynamicColors || it != ThemeColor.SYSTEM }.forEach { color ->
-                val colors = colorsFor(context, color, dark)
-                Column(
-                    Modifier.width(76.dp).clip(RoundedCornerShape(16.dp))
-                        .selectable(shown == color, role = Role.RadioButton) { onPick(color) }
-                        .padding(vertical = 8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        Modifier.size(52.dp)
-                            .border(3.dp, if (shown == color) colors.primary else colors.outlineVariant, CircleShape)
-                            .padding(6.dp).clip(CircleShape).background(colors.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (shown == color) Icon(Icons.Default.Check, null, tint = colors.onPrimary)
-                    }
-                    Text(
-                        color.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1,
-                    )
+        // Die sechs eigenen Themes zuerst, damit sie zwei volle Reihen füllen.
+        val themes = ThemeColor.entries - ThemeColor.SYSTEM + listOf(ThemeColor.SYSTEM).filter { hasDynamicColors }
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            themes.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { ThemeTile(it, colorsFor(context, it, dark), dark || it.alwaysDark, shown == it, Modifier.weight(1f)) { onPick(it) } }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
+        }
+        if (shown.alwaysDark) {
+            Text(
+                "„Nacht“ ist immer dunkel, mit echtem Schwarz.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+
+    @Composable
+    private fun ThemeTile(
+        color: ThemeColor, colors: ColorScheme, dark: Boolean, selected: Boolean, modifier: Modifier, onClick: () -> Unit,
+    ) {
+        val shape = RoundedCornerShape(18.dp)
+        Column(
+            modifier.clip(shape).selectable(selected, role = Role.RadioButton, onClick = onClick).padding(bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().aspectRatio(1.1f)
+                    .border(3.dp, if (selected) MaterialTheme.colorScheme.primary else Color.Transparent, shape).padding(4.dp),
+            ) {
+                ThemeScene(color, dark, colors, Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
+            }
+            Text(color.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
 }
