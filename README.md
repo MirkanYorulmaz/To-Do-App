@@ -11,6 +11,7 @@ Android-App zum schnellen Eintragen von Todos, in der App oder direkt über ein 
 - **Widgets:** „Eine Zeile“ (4×1) und „Mehrere Zeilen“ (ab 4×2, in der Höhe veränderbar), beide über die volle Breite. „Haus & Auto“ zeigt Wartungen und trägt neue ein, von 4×1 bis 4×4.
 - **Erinnerungen:** mit „Erledigt“, „+10 Min.“ und „+1 Std.“ direkt in der Benachrichtigung. Ob das Handy dabei vibriert, ist je Todo einstellbar, mit einem Standard für alle.
 - **Aussehen:** sechs Themes (Klar, Wald, Meer, Abendrot, Beere, Nacht) oder die Farben des Hintergrundbilds, hell, dunkel oder wie das System. Die Widgets übernehmen das Thema ab Android 12.
+- **Größe:** Sehr klein, Klein, Mittel oder Groß, für Listen, Widgets und Eingabe zugleich. Bei „Sehr klein“ steht jedes Todo in einer Zeile.
 - **Sicherung:** in eine Datei, auf Wunsch mit Passwort verschlüsselt (AES-256-GCM, Schlüssel per PBKDF2), oder täglich automatisch in einen gewählten Ordner. Wiederherstellen ergänzt oder ersetzt den Bestand.
 
 Benötigt Android 9 oder neuer.

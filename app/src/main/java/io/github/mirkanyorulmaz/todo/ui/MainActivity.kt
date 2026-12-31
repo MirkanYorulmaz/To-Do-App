@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -309,35 +310,15 @@ class MainActivity : ComponentActivity() {
     private fun LazyListScope.header(name: String) = item(key = "header-$name") {
         Text(
             name, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
+            modifier = Modifier.padding(start = 20.dp, top = LocalDimens.current.groupTop, bottom = 2.dp),
         )
     }
 
     @Composable
-    private fun TodoRow(todo: Todo, now: Long, modifier: Modifier, onDone: () -> Unit) {
-        Row(
-            modifier.fillMaxWidth().clickable { startActivity(EditorActivity.edit(this, todo.id)) }
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Checkbox(false, { onDone() }, Modifier.semantics { contentDescription = "${todo.title} erledigen" })
-            Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(todo.title, style = MaterialTheme.typography.bodyLarge)
-                val info = listOfNotNull(
-                    todo.area.label.takeIf { it.isNotEmpty() },
-                    todo.dueAt?.let { Labels.due(it, now, ZoneId.systemDefault()) },
-                    Labels.repeat(todo.repeat).takeIf { it.isNotEmpty() },
-                    todo.note.takeIf { it.isNotBlank() },
-                ).joinToString(" · ")
-                if (info.isNotEmpty()) {
-                    Text(
-                        info, style = MaterialTheme.typography.bodySmall, maxLines = 2,
-                        color = if (todo.dueAt != null && todo.dueAt < now) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
+    private fun TodoRow(todo: Todo, now: Long, modifier: Modifier, onDone: () -> Unit) = EntryRow(
+        todo, now, ZoneId.systemDefault(), modifier.clickable { startActivity(EditorActivity.edit(this, todo.id)) },
+    ) {
+        Checkbox(false, { onDone() }, Modifier.semantics { contentDescription = "${todo.title} erledigen" })
     }
 
     /** Zeile im Kalender: abhaken lässt sich nur der nächste Termin. */
@@ -348,7 +329,7 @@ class MainActivity : ComponentActivity() {
         val time = Labels.time(item.at, ZoneId.systemDefault())
         Row(
             Modifier.fillMaxWidth().clickable(enabled = !item.done) { startActivity(EditorActivity.edit(this, todo.id)) }
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .heightIn(min = LocalDimens.current.row).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -371,7 +352,7 @@ class MainActivity : ComponentActivity() {
         LazyColumn(Modifier.fillMaxSize()) {
             items(todos, key = { it.id }) { todo ->
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().heightIn(min = LocalDimens.current.row).padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Checkbox(
@@ -412,7 +393,8 @@ class MainActivity : ComponentActivity() {
                                     startActivity(EditorActivity.fromTemplate(this@MainActivity, t.id))
                                 }
                             }
-                            .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            .heightIn(min = LocalDimens.current.row)
+                            .padding(start = 20.dp, end = 8.dp, top = LocalDimens.current.rowPadding, bottom = LocalDimens.current.rowPadding),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {

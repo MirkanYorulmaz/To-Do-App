@@ -57,14 +57,14 @@ fun CareScreen(
     val lastDone = history.filter { it.seriesId != null }.groupBy { it.seriesId }.mapValues { (_, all) -> all.maxOf { it.doneAt ?: 0 } }
     LazyColumn(
         Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(LocalDimens.current.gap),
     ) {
         item(key = "summary") { Summary(items, now, zone) }
         listOf(Area.HOUSE, Area.CAR).forEach { area ->
             val group = items.filter { it.area == area }
             item(key = area.name) {
                 Row(
-                    Modifier.padding(start = 4.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically,
+                    Modifier.padding(start = 4.dp, top = LocalDimens.current.gap), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(painterResource(areaIcon(area)), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
@@ -93,7 +93,7 @@ private fun Summary(items: List<Todo>, now: Long, zone: ZoneId) {
         Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 when {
                     items.isEmpty() -> "Noch nichts geplant"
@@ -116,20 +116,21 @@ private fun CareCard(
     todo: Todo, lastDone: Long?, now: Long, zone: ZoneId, modifier: Modifier, onOpen: () -> Unit, onDone: () -> Unit,
 ) {
     val color = stateColor(Care.state(todo, now))
+    val dimens = LocalDimens.current
     Card(
         modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).clickable(onClick = onOpen), shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Row(
-            Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            Modifier.padding(horizontal = 12.dp, vertical = dimens.gap), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(
-                    progress = { Care.progress(todo, now, zone) }, modifier = Modifier.size(48.dp),
-                    color = color, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, strokeWidth = 4.dp,
+                    progress = { Care.progress(todo, now, zone) }, modifier = Modifier.size(dimens.ring),
+                    color = color, trackColor = MaterialTheme.colorScheme.surfaceContainerHighest, strokeWidth = 3.dp,
                 )
-                Icon(painterResource(areaIcon(todo.area)), null, Modifier.size(22.dp), tint = color)
+                Icon(painterResource(areaIcon(todo.area)), null, Modifier.size(dimens.ring / 2), tint = color)
             }
             Column(Modifier.weight(1f)) {
                 Text(todo.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -145,7 +146,7 @@ private fun CareCard(
                 ).joinToString(" · ")
                 Text(info, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            FilledTonalIconButton(onClick = onDone) { Icon(Icons.Default.Check, "${todo.title} erledigen") }
+            FilledTonalIconButton(onClick = onDone, Modifier.size(dimens.button)) { Icon(Icons.Default.Check, "${todo.title} erledigen") }
         }
     }
 }

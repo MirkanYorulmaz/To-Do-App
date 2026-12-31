@@ -5,12 +5,15 @@ import android.content.Context
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -67,5 +70,12 @@ fun AppTheme(content: @Composable () -> Unit) {
             }
         }
     }
-    MaterialTheme(colorScheme = colorsFor(context, look.color, dark), content = content)
+    val size by context.app.settings.size.collectAsStateWithLifecycle()
+    val dimens = size.dimens
+    val type = remember(dimens) { typography(dimens) }
+    MaterialTheme(colorScheme = colorsFor(context, look.color, dark), typography = type) {
+        CompositionLocalProvider(
+            LocalDimens provides dimens, LocalMinimumInteractiveComponentSize provides dimens.touch, content = content,
+        )
+    }
 }

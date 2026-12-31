@@ -198,7 +198,7 @@ fun ColumnScope.TodoForm(
     // Feste Höhe, damit „Speichern“ beim Wechseln der Reiter an seinem Platz bleibt.
     key(shown) {
         Column(
-            Modifier.weight(1f, fill = false).height(520.dp).verticalScroll(rememberScrollState()),
+            Modifier.weight(1f, fill = false).height(LocalDimens.current.formHeight).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             when (shown) {
@@ -236,7 +236,7 @@ fun ColumnScope.TodoForm(
 
     Button(
         onClick = ::save, enabled = title.text.isNotBlank() && !saving,
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(52.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).height(LocalDimens.current.button),
     ) { Text("Speichern") }
 
     if (confirmDelete) {
@@ -292,7 +292,7 @@ private fun TitleField(
             keyboardActions = KeyboardActions(onDone = { onDone() }),
             maxLines = 4,
             decorationBox = { field ->
-                Box(Modifier.heightIn(min = 48.dp).padding(start = 8.dp, end = 8.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.heightIn(min = LocalDimens.current.button).padding(start = 8.dp, end = 8.dp), contentAlignment = Alignment.CenterStart) {
                     if (value.text.isEmpty()) Text("Was ist zu tun?", style = style, color = colors.onSurfaceVariant)
                     field()
                 }
@@ -314,8 +314,8 @@ private fun TabButton(
         contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
         modifier = modifier.alpha(if (enabled) 1f else 0.38f),
     ) {
-        Column(Modifier.padding(horizontal = 2.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(tab.icon, null)
+        Column(Modifier.padding(horizontal = 2.dp, vertical = LocalDimens.current.gap), horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(tab.icon, null, Modifier.size(LocalDimens.current.icon))
             Text(tab.title, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(value, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
@@ -332,7 +332,7 @@ private fun QuickTile(title: String, hint: String, selected: Boolean, onClick: (
         contentColor = if (selected) colors.onPrimary else colors.onSurface,
     ) {
         Column(
-            Modifier.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.heightIn(min = LocalDimens.current.button).padding(horizontal = 14.dp, vertical = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
             Text(title, style = MaterialTheme.typography.labelLarge)

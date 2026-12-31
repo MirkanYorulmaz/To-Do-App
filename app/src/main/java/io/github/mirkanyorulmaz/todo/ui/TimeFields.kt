@@ -57,7 +57,6 @@ import java.util.Locale
 
 private val monthTitle = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.GERMAN)
 private val dayTitle = DateTimeFormatter.ofPattern("EEEE, d. MMMM yyyy", Locale.GERMAN)
-private val wheelRow = 40.dp
 
 /** Kalender zum direkten Antippen: zuerst die nächsten vier Wochen, blättern zeigt ganze Monate. */
 @Composable
@@ -111,7 +110,7 @@ private fun PickerDay(
 ) {
     val colors = MaterialTheme.colorScheme
     Box(
-        modifier.height(38.dp).clip(CircleShape).clickable(onClick = onClick).clearAndSetSemantics {
+        modifier.height(LocalDimens.current.day).clip(CircleShape).clickable(onClick = onClick).clearAndSetSemantics {
             contentDescription = day.format(dayTitle)
             selected = isSelected
             onClick {
@@ -122,7 +121,7 @@ private fun PickerDay(
         contentAlignment = Alignment.Center,
     ) {
         Box(
-            Modifier.size(36.dp).clip(CircleShape)
+            Modifier.size(LocalDimens.current.day - 2.dp).clip(CircleShape)
                 .background(if (isSelected) colors.primary else Color.Transparent)
                 .border(1.5.dp, if (isToday) colors.primary else Color.Transparent, CircleShape),
             contentAlignment = Alignment.Center,
@@ -142,6 +141,7 @@ private fun PickerDay(
 /** Uhrzeit minutengenau per Wischen oder Tipp auf die Nachbarzahl. */
 @Composable
 fun TimeWheels(time: LocalTime, modifier: Modifier = Modifier, onPick: (LocalTime) -> Unit) {
+    val wheelRow = LocalDimens.current.wheel
     Box(modifier, contentAlignment = Alignment.Center) {
         Box(
             Modifier.width(168.dp).height(wheelRow)
@@ -157,6 +157,7 @@ fun TimeWheels(time: LocalTime, modifier: Modifier = Modifier, onPick: (LocalTim
 
 @Composable
 private fun Wheel(value: Int, count: Int, name: String, unit: String, onPick: (Int) -> Unit) {
+    val wheelRow = LocalDimens.current.wheel
     val state = rememberLazyListState(value)
     val half = with(LocalDensity.current) { wheelRow.toPx() / 2 }
     val centered by remember(state, half) {
@@ -236,7 +237,7 @@ fun WeekdayRow(mask: Int, onChange: (Int) -> Unit) {
         Labels.days.forEachIndexed { i, name ->
             val on = mask and (1 shl i) != 0
             Box(
-                Modifier.weight(1f).height(44.dp).clip(CircleShape)
+                Modifier.weight(1f).height(LocalDimens.current.touch).clip(CircleShape)
                     .background(if (on) colors.primary else colors.surfaceContainerHighest)
                     .clickable { onChange(mask xor (1 shl i)) }.semantics { selected = on },
                 contentAlignment = Alignment.Center,

@@ -39,6 +39,15 @@ enum class ThemeMode(val label: String) {
     }
 }
 
+/** Größe von Einträgen, Knöpfen und Schrift in Listen, Widgets und Eingabe. */
+enum class EntrySize(val label: String) {
+    TINY("Sehr klein"), SMALL("Klein"), MEDIUM("Mittel"), LARGE("Groß");
+
+    companion object {
+        fun of(name: String?) = entries.find { it.name == name } ?: SMALL
+    }
+}
+
 data class Look(val color: ThemeColor = ThemeColor.SYSTEM, val mode: ThemeMode = ThemeMode.SYSTEM) {
     fun dark(systemDark: Boolean) = color.alwaysDark || mode.dark(systemDark)
 
@@ -74,6 +83,14 @@ class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(Look.of(prefs.getString("color", null), prefs.getString("mode", null)))
     val look: StateFlow<Look> = state.asStateFlow()
+
+    private val sizeState = MutableStateFlow(EntrySize.of(prefs.getString("size", null)))
+    val size: StateFlow<EntrySize> = sizeState.asStateFlow()
+
+    fun setSize(size: EntrySize) {
+        prefs.edit { putString("size", size.name) }
+        sizeState.value = size
+    }
 
     private val vibrateState = MutableStateFlow(prefs.getBoolean("vibrate", false))
 
