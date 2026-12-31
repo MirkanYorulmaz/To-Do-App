@@ -107,6 +107,15 @@ class AppTest {
         throw AssertionError("Kommt nicht zur Ruhe: $selector")
     }
 
+    /** Blättert in den Einstellungen nach unten, bis [selector] zu sehen ist. */
+    private fun scrollTo(selector: BySelector) {
+        find(By.text("Aussehen"))
+        repeat(6) {
+            if (device.wait(Until.hasObject(selector), 1_000)) return
+            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 2, 40)
+        }
+    }
+
     private fun shot(name: String) {
         Thread.sleep(1200)
         val dir = File(context.getExternalFilesDir(null), "shots").apply { mkdirs() }
@@ -434,6 +443,7 @@ class AppTest {
         }
         start(MainActivity::class.java)
         tap(By.desc("Einstellungen"))
+        scrollTo(By.text("Sicherung wiederherstellen"))
         tap(By.text("Jetzt sichern"))
         find(By.text("Mit Passwort schützen?"))
         enterPasswords("Sommer 2026!")
@@ -477,6 +487,7 @@ class AppTest {
         start(MainActivity::class.java)
         tap(By.desc("Einstellungen"))
         try {
+            scrollTo(By.text("Sicherung wiederherstellen"))
             tap(By.text("Täglich automatisch sichern"))
             tap(By.text("Ohne Passwort"))
             find(By.pkg(Pattern.compile(".*documentsui")))
@@ -629,6 +640,7 @@ class AppTest {
         val manager = context.getSystemService(NotificationManager::class.java)
         try {
             start(SettingsActivity::class.java)
+            scrollTo(By.text("Vibrieren"))
             tap(By.text("Vibrieren"))
             until("Standard an") { context.app.settings.vibrate.value }
             shot("55-vibrieren-standard")

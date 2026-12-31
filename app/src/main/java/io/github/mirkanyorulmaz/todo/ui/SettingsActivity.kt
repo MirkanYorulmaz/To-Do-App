@@ -182,13 +182,13 @@ class SettingsActivity : ComponentActivity() {
         val dark = look.mode.dark(isSystemInDarkTheme())
         // Ohne Farben des Hintergrundbilds ist „Wald“ der Standard.
         val shown = if (hasDynamicColors) selected else selected.takeIf { it != ThemeColor.SYSTEM } ?: ThemeColor.FOREST
-        // Die sechs eigenen Themes zuerst, damit sie zwei volle Reihen füllen.
+        // Die sechs eigenen Themes zuerst, das Hintergrundbild zum Schluss.
         val themes = ThemeColor.entries - ThemeColor.SYSTEM + listOf(ThemeColor.SYSTEM).filter { hasDynamicColors }
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            themes.chunked(3).forEach { row ->
+            themes.chunked(4).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     row.forEach { ThemeTile(it, colorsFor(context, it, dark), dark || it.alwaysDark, shown == it, Modifier.weight(1f)) { onPick(it) } }
-                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
@@ -215,7 +215,7 @@ class SettingsActivity : ComponentActivity() {
             ) {
                 ThemeScene(color, dark, colors, Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)))
             }
-            Text(color.label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 1)
+            Text(color.label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, maxLines = 1)
         }
     }
 }
