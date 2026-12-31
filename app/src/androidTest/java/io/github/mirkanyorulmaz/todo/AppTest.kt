@@ -110,9 +110,14 @@ class AppTest {
     /** Blättert in den Einstellungen nach unten, bis [selector] zu sehen ist. */
     private fun scrollTo(selector: BySelector) {
         find(By.text("Aussehen"))
+        fun swipe() = device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 2, 40)
         repeat(6) {
-            if (device.wait(Until.hasObject(selector), 1_000)) return
-            device.swipe(device.displayWidth / 2, device.displayHeight * 3 / 4, device.displayWidth / 2, device.displayHeight / 2, 40)
+            // Einmal weiter, damit es nicht halb verdeckt am Rand steht.
+            if (device.wait(Until.hasObject(selector), 1_000)) {
+                swipe()
+                return
+            }
+            swipe()
         }
     }
 
@@ -487,7 +492,7 @@ class AppTest {
         start(MainActivity::class.java)
         tap(By.desc("Einstellungen"))
         try {
-            scrollTo(By.text("Sicherung wiederherstellen"))
+            scrollTo(By.text("Täglich automatisch sichern"))
             tap(By.text("Täglich automatisch sichern"))
             tap(By.text("Ohne Passwort"))
             find(By.pkg(Pattern.compile(".*documentsui")))
